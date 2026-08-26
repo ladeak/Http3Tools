@@ -122,3 +122,10 @@ public class Http3CHttpServer
         }
     }
 }
+
+
+internal enum QuicErrorCode
+{
+    ConnectionRefused,
+
+}
