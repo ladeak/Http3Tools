@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using static CHttpServer.Quic.ArrayPoolManager;
 
 namespace CHttpServer.Quic;
@@ -35,34 +36,19 @@ internal class ArrayPoolManager(ArrayPool<byte> arrayPool)
             set
             {
                 ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, Length);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(Buffer.Length, value + Length);
                 field = value;
             }
         }
 
-        private int _endIndex;
-        public int EndIndex
-        {
-            get => _endIndex;
-            set
-            {
-                ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, Buffer.Length);
-                _endIndex = value;
-                _length = value - StartIndex + 1;
-            }
-        }
-
-        private int _length;
         public int Length
         {
-            get => _length;
+            get => field;
             set
             {
-                ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(StartIndex + value, Buffer.Length);
-                _length = value;
-                _endIndex = StartIndex + value - 1;
+                ArgumentOutOfRangeException.ThrowIfLessThan(Buffer.Length - StartIndex, value);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, Buffer.Length);
+                field = value;
             }
         }
 
@@ -95,6 +81,7 @@ public sealed class QuicListenerSettings
 {
     public required IPEndPoint Endpoint { get; set; }
     public int Backlog { get; set; }
+    public X509Certificate2 Certificate { get; set; } = X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable);
 }
 
 public sealed class QuicListener : IDisposable
@@ -106,6 +93,7 @@ public sealed class QuicListener : IDisposable
     private readonly ArrayPoolManager _memoryPool;
     private TaskCompletionSource<QuicConnection> _connectionRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly QuicPacketWriter _quicPacketWriter;
+    private readonly X509Certificate2 _certificate;
 
     internal QuicListener(QuicListenerSettings settings, ArrayPoolManager? memoryPool = null)
     {
@@ -115,6 +103,7 @@ public sealed class QuicListener : IDisposable
         _timer = new(Heartbeat, null, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         _memoryPool = memoryPool ?? ArrayPoolManager.Shared;
         _quicPacketWriter = new QuicPacketWriter(_socket);
+        _certificate = settings.Certificate;
     }
 
     public QuicListener(QuicListenerSettings settings) : this(settings, null) { }
@@ -144,7 +133,7 @@ public sealed class QuicListener : IDisposable
         int packetType = (packet.Span[0] & 0b011_0000) >> 4;
         if (packetType == 0)
         {
-            var connection = QuicConnection.CreateFromInitialPacket(packet, receiveFromResult, _quicPacketWriter, _memoryPool);
+            var connection = QuicConnection.CreateFromInitialPacket(packet, receiveFromResult, _quicPacketWriter, _certificate, _memoryPool);
             if (connection != null)
             {
                 //_connectionIdMap.Add(
