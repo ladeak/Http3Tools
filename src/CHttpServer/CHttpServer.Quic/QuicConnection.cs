@@ -107,11 +107,17 @@ public sealed class QuicConnection
 
     internal static QuicConnection? CreateFromInitialPacket(ArrayOwner packet, SocketReceiveFromResult receiveFromResult, QuicPacketWriter quicPacketWriter, X509Certificate2 certificate, ArrayPoolManager? memoryPool = null)
     {
-        var payload = ParseInitialPacket(packet);
+        var payload = ParseClientInitialPacket(packet);
         var connection = new QuicConnection(receiveFromResult, quicPacketWriter, certificate, memoryPool);
         connection.ProcessFrames(payload);
         payload.Raw.Dispose();
         return connection;
+    }
+
+    internal static InitialPacket ParseClientInitialPacket(ArrayOwner packet)
+    {
+        ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
+        return ParseInitialPacket(packet, clientInLabel);
     }
 
     ///Initial Packet
@@ -132,7 +138,7 @@ public sealed class QuicConnection
     ///    Packet Number(8..32),
     ///    Packet Payload(8..),
     ///}
-    internal static InitialPacket ParseInitialPacket(ArrayOwner packet)
+    internal static InitialPacket ParseInitialPacket(ArrayOwner packet, ReadOnlySpan<byte> clientInLabel)
     {
         // Initial packet's datagram size must be at least 1200 bytes.
         var buffer = packet.Span;
@@ -173,7 +179,6 @@ public sealed class QuicConnection
 
         Span<byte> clientInitialSecret = stackalloc byte[32];
         Span<byte> mask = stackalloc byte[16];
-        ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
         CalculateHeaderProtectionMask(dcid, clientInLabel, clientInitialSecret);
         GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
 
@@ -212,11 +217,18 @@ public sealed class QuicConnection
             IsCompleted = offset + packetLengthLength + checked((int)length) == buffer.Length,
             DestinationConnectionId = dcid,
             SourceConnectionId = scid,
-            PacketNumber = BinaryPrimitives.ReadUInt32BigEndian(packetNumber),
+            PacketNumber = ParsePacketNumber(packetNumber),
             PayloadOffset = packetPayloadStart,
             PayloadLength = packetPayloadLength,
             Raw = packet
         };
+    }
+
+    private static uint ParsePacketNumber(ReadOnlySpan<byte> packetNumber)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        packetNumber.CopyTo(buffer[(4 - packetNumber.Length)..]);
+        return BinaryPrimitives.ReadUInt32BigEndian(buffer);
     }
 
     private static void CalculateHeaderProtectionMask(
@@ -487,7 +499,7 @@ public sealed class QuicConnection
         GetPacketProtectionIV(serverInitialSecret, packetKey, ivPacketProtection);
 
         // Packet Number
-        VariableLenghtIntegerDecoder.TryWriteEndAligned(buffer, packetNumber, out packetNumberLength);
+        VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out packetNumberLength);
         Span<byte> packetNumberSerialized = buffer[..packetNumberLength];
         buffer = buffer[packetNumberLength..];
 
@@ -515,9 +527,9 @@ public sealed class QuicConnection
         GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
 
         // Protect the packet number and the packet number length.
-        destination[0] ^= mask[0];
+        destination[0] ^= (byte)(mask[0] & 0x0F);
         for (int i = 0; i < packetNumberLength; i++)
-            packetNumberSerialized[i] = (byte)(packetNumberSerialized[0] ^ mask[i + 1]);
+            packetNumberSerialized[i] ^= mask[i + 1];
 
         initialPacket.Raw.Length = destination.Length - buffer.Length;
         return initialPacket.Raw.Length;
