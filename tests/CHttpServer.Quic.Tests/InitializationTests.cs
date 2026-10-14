@@ -52,7 +52,7 @@ public class InitializationTests
     [Fact]
     public async Task Rfc9001Sample_ParseInitialPacket()
     {
-        var result = CHttpServer.Quic.QuicConnection.ParseInitialPacket(new ArrayOwner(null, _sampleInput));
+        var result = CHttpServer.Quic.QuicConnection.ParseClientInitialPacket(new ArrayOwner(null, _sampleInput));
 
         ReadOnlySpan<byte> expectedResult = [
             0x06, 0x00, 0x40, 0xf1, 0x01, 0x00, 0x00, 0xed, 0x03, 0x03, 0xeb, 0xf8, 0xfa, 0x56, 0xf1, 0x29 , 0x39, 0xb9, 0x58, 0x4a, 0x38, 0x96, 0x47, 0x2e, 0xc4, 0x0b, 0xb8, 0x63, 0xcf, 0xd3, 0xe8, 0x68,
@@ -100,9 +100,8 @@ public class InitializationTests
 
         // Act: serialize and then parse.
         int length = connection.SerializeInitialPacket(initialServerPacket, new ArrayOwner(null, cryptoFramePayload), new ArrayOwner(null, []));
-
-        var parsedInitialPacket = CHttpServer.Quic.QuicConnection.ParseInitialPacket(
-            initialServerPacket.Raw);
+        ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
+        var parsedInitialPacket = CHttpServer.Quic.QuicConnection.ParseInitialPacket(initialServerPacket.Raw, serverInLabel);
 
         Assert.Equal(initialServerPacket.PacketNumber, parsedInitialPacket.PacketNumber);
         Assert.Equal(initialServerPacket.SourceConnectionId, parsedInitialPacket.SourceConnectionId);
