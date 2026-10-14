@@ -3,8 +3,8 @@
 internal sealed class TransportParameters
 {
     /// <summary>
-    /// /// This parameter is the value of the Destination Connection ID field from the first Initial packet sent by the client; see Section 7.3. This transport parameter is only sent by a server.
-    /// /// </summary>
+    /// This parameter is the value of the Destination Connection ID field from the first Initial packet sent by the client; see Section 7.3. This transport parameter is only sent by a server.
+    /// </summary>
     public ReadOnlyMemory<byte> OriginalDestinationConnectionId { get; set; }
 
     /// <summary>
@@ -25,7 +25,7 @@ internal sealed class TransportParameters
     /// <summary>
     /// The initial maximum data parameter is an integer value that contains the initial value for the maximum amount of data that can be sent on the connection. This is equivalent to sending a MAX_DATA (Section 19.9) for the connection immediately after completing the handshake.
     /// </summary>
-    public int InitialMaxData { get; set; }
+    public ulong InitialMaxData { get; set; }
 
     /// <summary>
     /// This parameter is an integer value specifying the initial flow control limit for locally initiated bidirectional streams. This limit applies to newly created bidirectional streams opened by the endpoint that sends the transport parameter. In client transport parameters, this applies to streams with an identifier with the least significant two bits set to 0x00; in server transport parameters, this applies to streams with the least significant two bits set to 0x01.

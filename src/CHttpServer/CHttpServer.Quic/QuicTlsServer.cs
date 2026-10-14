@@ -126,7 +126,7 @@ internal sealed class QuicTlsServer(
                 case 4:
                     if (!VariableLenghtIntegerDecoder.TryRead(buffer[(consumedIdBytes + consumedLengthBytes)..], out parameterValue, out bytesConsumed) || (uint)bytesConsumed != parameterLength)
                         ThrowInvalidParameter();
-                    clientParameters.InitialMaxData = checked((int)parameterValue);
+                    clientParameters.InitialMaxData = parameterValue;
                     break;
                 case 5:
                     if (!VariableLenghtIntegerDecoder.TryRead(buffer[(consumedIdBytes + consumedLengthBytes)..], out parameterValue, out bytesConsumed) || (uint)bytesConsumed != parameterLength)
