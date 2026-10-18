@@ -1,51 +1,55 @@
 ﻿using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections;
 using System.Diagnostics;
-using System.IO.Pipelines;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
-using System.Net.Security;
 using System.Net.Sockets;
-using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using Org.BouncyCastle.Asn1.Misc;
-using Org.BouncyCastle.Bcpg;
-using Org.BouncyCastle.Ocsp;
-using Org.BouncyCastle.Pqc.Crypto.Lms;
+using System.Threading.Channels;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
-using Org.BouncyCastle.Utilities;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 using static CHttpServer.Quic.ArrayPoolManager;
+using TlsResult = (CHttpServer.Quic.ArrayPoolManager.PooledArrayOwner InitialCryptoFrame,
+    CHttpServer.Quic.ArrayPoolManager.PooledArrayOwner HandshakeCryptoFrame,
+    CHttpServer.Quic.TransportParameters ClientParameters,
+    byte[] TlsTrafficSecret);
 
 namespace CHttpServer.Quic;
 
 internal readonly struct ConnectionId(string ConnectionId, long SequenceNumber);
 
-internal ref struct InitialPacket
-{
-    public required bool IsParsed { get; init; }
-    public required bool IsCompleted { get; init; }
-    public required ulong PacketNumber { get; init; }
-    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
-    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
-    public int PayloadOffset { get; set; }
-    public int PayloadLength { get; set; }
-    public required ArrayOwner Raw { get; init; }
-}
-
-internal ref struct HandshakePacket
+internal ref struct ServerInitialPacket
 {
     public ulong PacketNumber { get; init; }
     public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
     public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
     public int PayloadOffset { get; set; }
     public int PayloadLength { get; set; }
-    public ArrayOwner Raw { get; init; }
+    public required PooledArrayOwner Raw { get; init; }
+}
+
+internal ref struct InitialPacket
+{
+    public required bool IsParsed { get; init; }
+    public required bool IsCompleted { get; init; }
+    public ulong PacketNumber { get; init; }
+    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
+    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
+    public int PayloadOffset { get; set; }
+    public int PayloadLength { get; set; }
+    public required QMemory Raw { get; init; }
+}
+
+internal ref struct ServerHandshakePacket
+{
+    public ulong PacketNumber { get; init; }
+    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
+    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
+    public int PayloadOffset { get; set; }
+    public int PayloadLength { get; set; }
+    public PooledArrayOwner Raw { get; init; }
 }
 
 internal struct PacketNumberSpaces
@@ -63,14 +67,13 @@ public sealed class QuicConnection
     internal long _nextConnectionId;
     private readonly EndPoint _clientAddress;
     private PacketNumberSpaces _receivingPacketNumberSpace = new();
-    private PacketNumberSpaces _sendingPacketNumberSpace = new();
     private readonly TransportParameters _serverParameters;
     private TransportParameters? _clientParameters;
     private readonly byte[] _serverConnectionId;
     private byte[]? _clientConnectionId;
-    private readonly ArrayPoolManager _arrayPoolManager;
     private readonly QuicPacketWriter _quicPacketWriter;
     private readonly X509Certificate2 _certificate;
+    private readonly CryptoOffsetBuffer _cryptoOffsetBuffer;
 
     internal QuicConnection(SocketReceiveFromResult receiveFromResult,
         QuicPacketWriter quicPacketWriter,
@@ -83,9 +86,9 @@ public sealed class QuicConnection
         {
             InitialSourceConnectionId = _serverConnectionId
         };
-        _arrayPoolManager = memoryPool ?? ArrayPoolManager.Shared;
         _quicPacketWriter = quicPacketWriter;
         _certificate = certificate;
+        _cryptoOffsetBuffer = new();
     }
 
     internal TransportParameters? ClientTransportParameter => _clientParameters;
@@ -105,16 +108,15 @@ public sealed class QuicConnection
         return new QuicStream(StreamType.ClientInitiatedBidirectional, this); //TODO
     }
 
-    internal static QuicConnection? CreateFromInitialPacket(ArrayOwner packet, SocketReceiveFromResult receiveFromResult, QuicPacketWriter quicPacketWriter, X509Certificate2 certificate, ArrayPoolManager? memoryPool = null)
+    internal static QuicConnection? CreateFromInitialPacket(QMemory packet, SocketReceiveFromResult receiveFromResult, QuicPacketWriter quicPacketWriter, X509Certificate2 certificate)
     {
         var payload = ParseClientInitialPacket(packet);
-        var connection = new QuicConnection(receiveFromResult, quicPacketWriter, certificate, memoryPool);
+        var connection = new QuicConnection(receiveFromResult, quicPacketWriter, certificate);
         connection.ProcessFrames(payload);
-        payload.Raw.Dispose();
         return connection;
     }
 
-    internal static InitialPacket ParseClientInitialPacket(ArrayOwner packet)
+    internal static InitialPacket ParseClientInitialPacket(QMemory packet)
     {
         ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
         return ParseInitialPacket(packet, clientInLabel);
@@ -138,7 +140,7 @@ public sealed class QuicConnection
     ///    Packet Number(8..32),
     ///    Packet Payload(8..),
     ///}
-    internal static InitialPacket ParseInitialPacket(ArrayOwner packet, ReadOnlySpan<byte> clientInLabel)
+    internal static InitialPacket ParseInitialPacket(QMemory packet, ReadOnlySpan<byte> clientInLabel)
     {
         // Initial packet's datagram size must be at least 1200 bytes.
         var buffer = packet.Span;
@@ -179,8 +181,8 @@ public sealed class QuicConnection
 
         Span<byte> clientInitialSecret = stackalloc byte[32];
         Span<byte> mask = stackalloc byte[16];
-        CalculateHeaderProtectionMask(dcid, clientInLabel, clientInitialSecret);
-        GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
+        QuicProtection.CalculateHeaderProtectionMask(dcid, clientInLabel, clientInitialSecret);
+        QuicProtection.GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
 
         var unmaskedmaskHeader = mask[0] ^ buffer[0];
 
@@ -198,7 +200,7 @@ public sealed class QuicConnection
         // Packet protecion
         Span<byte> packetKey = stackalloc byte[16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
-        GetPacketProtectionIV(clientInitialSecret, packetKey, ivPacketProtection);
+        QuicProtection.GetPacketProtectionIV(clientInitialSecret, packetKey, ivPacketProtection);
 
         // XOR last bytes of IV with packet number
         Span<byte> nonce = ivPacketProtection;
@@ -229,42 +231,6 @@ public sealed class QuicConnection
         Span<byte> buffer = stackalloc byte[4];
         packetNumber.CopyTo(buffer[(4 - packetNumber.Length)..]);
         return BinaryPrimitives.ReadUInt32BigEndian(buffer);
-    }
-
-    private static void CalculateHeaderProtectionMask(
-        ReadOnlyMemory<byte> dcid,
-        ReadOnlySpan<byte> label,
-        Span<byte> clientServerInitialSecret)
-    {
-        // Header protection removed
-        ReadOnlySpan<byte> salt = [0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a];
-        Span<byte> initialSecret = stackalloc byte[32];
-        int prkLength = HKDF.Extract(HashAlgorithmName.SHA256, dcid.Span, salt, initialSecret);
-
-        HKDF.Expand(HashAlgorithmName.SHA256, initialSecret, clientServerInitialSecret, label);
-    }
-
-    private static void GetPacketProtectionIV(ReadOnlySpan<byte> clientServerInitialSecret, Span<byte> packetKey, Span<byte> ivPacketProtection)
-    {
-        ReadOnlySpan<byte> quicKeyLabel = [0x00, 0x10, 0x0e, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x71, 0x75, 0x69, 0x63, 0x20, 0x6b, 0x65, 0x79, 0x00];
-        HKDF.Expand(HashAlgorithmName.SHA256, clientServerInitialSecret, packetKey, quicKeyLabel);
-
-        ReadOnlySpan<byte> quicIVLabel = [0x00, 0x0c, 0x0d, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x71, 0x75, 0x69, 0x63, 0x20, 0x69, 0x76, 0x00];
-        HKDF.Expand(HashAlgorithmName.SHA256, clientServerInitialSecret, ivPacketProtection, quicIVLabel);
-    }
-
-    public static void GenerateAesHpMask(ReadOnlySpan<byte> clientServerInitialSecret, ReadOnlySpan<byte> sample, Span<byte> maskOutput)
-    {
-        ReadOnlySpan<byte> quicHpLabel = [0x00, 0x10, 0x0d, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x71, 0x75, 0x69, 0x63, 0x20, 0x68, 0x70, 0x00];
-        Span<byte> hpKey = stackalloc byte[16];
-        HKDF.Expand(HashAlgorithmName.SHA256, clientServerInitialSecret, hpKey, quicHpLabel);
-
-        using var aes = Aes.Create();
-        aes.SetKey(hpKey);
-        aes.BlockSize = 128;
-        aes.Mode = CipherMode.ECB;
-        aes.Padding = PaddingMode.None;
-        aes.EncryptEcb(sample, maskOutput, PaddingMode.None);
     }
 
     private static ulong DecodePacketNumber(ulong largestPacketNumber, ReadOnlySpan<byte> truncatedPacketNumber, int packetNumberLenghtInBits)
@@ -325,42 +291,46 @@ public sealed class QuicConnection
         if (!VariableLenghtIntegerDecoder.TryRead(payload[consumedOffset..], out ulong length, out var consumedLength))
             throw new InvalidOperationException("Invalid length");
 
+        var orderedCryptoFrames = _cryptoOffsetBuffer.Append(checked((int)offset), new(clientInitialPacket.Raw,
+            clientInitialPacket.PayloadOffset + consumedOffset + consumedLength, checked((int)length)));
+
         _serverParameters.OriginalDestinationConnectionId = clientInitialPacket.DestinationConnectionId;
-        var cryptoResponse = ProcessCryptoPayload(clientInitialPacket,
-            cryptoFrameOffset: clientInitialPacket.PayloadOffset + consumedOffset + consumedLength,
-            cryptoFrameLength: checked((int)length));
+        var cryptoResult = ProcessCryptoPayload(orderedCryptoFrames.Data, orderedCryptoFrames.Length);
+        if (!cryptoResult.HasValue)
+            return;
+        var cryptoResponse = cryptoResult.Value;
+
+        if (cryptoResponse.ClientParameters == null || clientInitialPacket.SourceConnectionId.Span.SequenceEqual(cryptoResponse.ClientParameters.InitialSourceConnectionId))
+            ThrowInvalidSourceConnectionIdParameter();
         _clientParameters = cryptoResponse.ClientParameters;
 
-        var serverPacketNumber = _sendingPacketNumberSpace.Initial++;
-        InitialPacket serverInitialPacket = new()
+        ServerInitialPacket serverInitialPacket = new()
         {
-            IsParsed = true,
-            IsCompleted = true,
             SourceConnectionId = _serverConnectionId,
             DestinationConnectionId = clientInitialPacket.SourceConnectionId,
-            Raw = _arrayPoolManager.Rent(QuicListener.MaxUpdMessageSize),
-            PacketNumber = serverPacketNumber,
+            Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
         };
 
-        // TODO Ack frame;
-        SerializeInitialPacket(serverInitialPacket, cryptoResponse.InitialCryptoFrame, new(null, []));
+        var ackFrame = CreateAckFrame(clientInitialPacket.PacketNumber, 0);
+        _quicPacketWriter.SendInitialPacket(serverInitialPacket, cryptoResponse.InitialCryptoFrame, ackFrame, _clientAddress);
+        cryptoResponse.InitialCryptoFrame.Dispose();
 
-        //HandshakePacket handshakePacket = new HandshakePacket()
-        //{
-        //    Raw = cryptoResponse.HandshakeCryptoFrame,
-        //    SourceConnectionId = _serverConnectionId,
-        //    DestinationConnectionId = packet.SourceConnectionId,
-        //};
+        ServerHandshakePacket handshakePacket = new ServerHandshakePacket()
+        {
+            SourceConnectionId = _serverConnectionId,
+            DestinationConnectionId = clientInitialPacket.SourceConnectionId,
+            Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
+        };
 
-        //CreateHandshakePacket( // this method returns list of packets?
-        //TODO         SendInitialPacket(), SendHandshakePacket
+        _quicPacketWriter.SendHandshake(handshakePacket, cryptoResponse.HandshakeCryptoFrame, cryptoResponse.TlsTrafficSecret, _clientAddress);
+        cryptoResponse.HandshakeCryptoFrame.Dispose();
+
         payload = payload[(consumedOffset + consumedLength + (int)length)..];
+
     }
 
-    private (ArrayOwner InitialCryptoFrame, ArrayOwner HandshakeCryptoFrame, TransportParameters ClientParameters)
-        ProcessCryptoPayload(InitialPacket clientPacket, int cryptoFrameOffset, int cryptoFrameLength)
+    private TlsResult? ProcessCryptoPayload(IReadOnlyCollection<QMemory> data, int length)
     {
-        int length = cryptoFrameLength;
         var protocol = new TlsServerProtocol();
         var crypto = new BcTlsCrypto(new SecureRandom());
         var tlsServer = new QuicTlsServer(crypto, _certificate, _serverParameters);
@@ -373,20 +343,23 @@ public sealed class QuicConnection
         clientHelloHeader[4] = (byte)(length & 0xFF);
         protocol.OfferInput(clientHelloHeader, 0, 5);
         ArrayPool<byte>.Shared.Return(clientHelloHeader);
-        protocol.OfferInput(clientPacket.Raw.Buffer, cryptoFrameOffset, cryptoFrameLength);
+        foreach (var item in data)
+            protocol.OfferInput(item.Buffer, item.StartIndex, item.Length);        
 
-        var frames = ReadTlsCryptoFrames(protocol);
+        if (!TryReadTlsCryptoFrames(protocol, out var frames))
+            return null;
         var clientTransportParameters = tlsServer.ClientTransportParameters;
-        if (clientTransportParameters == null || clientPacket.SourceConnectionId.Span.SequenceEqual(clientTransportParameters.InitialSourceConnectionId))
-            ThrowInvalidSourceConnectionIdParameter();
-        return (frames.InitialFrame, frames.HandshakeFrame, clientTransportParameters!);
+        var tlsTrafficSecret = tlsServer.Context?.SecurityParameters.TrafficSecretServer.Extract() ?? [];
+        return (frames.Value.InitialFrame, frames.Value.HandshakeFrame, clientTransportParameters!, tlsTrafficSecret);
     }
 
-    private (ArrayOwner InitialFrame, ArrayOwner HandshakeFrame) ReadTlsCryptoFrames(TlsServerProtocol protocol)
+    private bool TryReadTlsCryptoFrames(TlsServerProtocol protocol,
+        [NotNullWhen(true)] out (PooledArrayOwner InitialFrame, PooledArrayOwner HandshakeFrame)? result)
     {
+        result = null;
         int availableBytes = protocol.GetAvailableOutputBytes();
-        if (availableBytes <= 0)
-            throw new InvalidOperationException();
+        if (availableBytes <= 9)
+            return false;
 
         var temp = ArrayPool<byte>.Shared.Rent(availableBytes);
         var tempBuffer = temp.AsSpan();
@@ -399,10 +372,11 @@ public sealed class QuicConnection
         var cryptoHandshakeFrame = CreateCryptoFrame(tempBuffer[(handshakeLength + 10)..]);
         ArrayPool<byte>.Shared.Return(temp);
 
-        return (initalFrame, cryptoHandshakeFrame);
+        result = (initalFrame, cryptoHandshakeFrame);
+        return true;
     }
 
-    private ArrayOwner CreateCryptoFrame(ReadOnlySpan<byte> payload, int minLength = 0)
+    private PooledArrayOwner CreateCryptoFrame(ReadOnlySpan<byte> payload, int minLength = 0)
     {
         // CRYPTO Frame {
         //   Type(i) = 0x06,
@@ -412,7 +386,7 @@ public sealed class QuicConnection
         // }
         var frameHeaderLength = 2 + VariableLenghtIntegerDecoder.GetLength(payload.Length);
         int frameLength = int.Max(minLength, payload.Length + frameHeaderLength);
-        var frame = _arrayPoolManager.Rent(frameLength);
+        var frame = ArrayPoolManager.Shared.Rent(frameLength);
         frame.Span[0] = 6;
         frame.Span[1] = 0;
         VariableLenghtIntegerDecoder.TryWrite(frame.Span[2..], payload.Length, out _);
@@ -421,12 +395,93 @@ public sealed class QuicConnection
         return frame;
     }
 
+    private PooledArrayOwner CreateAckFrame(ulong packetNumber, int packetsCounts)
+    {
+        // ACK Frame {
+        //   Type(i) = 0x02..0x03,
+        //   Largest Acknowledged(i),
+        //   ACK Delay(i),
+        //   ACK Range Count(i),
+        //   First ACK Range(i),
+        //   ACK Range(..) ...,
+        //   [ECN Counts(..)],
+        // }
+        var frame = ArrayPoolManager.Shared.Rent(5 * 8);
+        var buffer = frame.Span;
+        VariableLenghtIntegerDecoder.TryWrite(buffer, 2, out var writtenCount);
+        buffer = buffer[writtenCount..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out writtenCount);
+        buffer = buffer[writtenCount..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, 0, out writtenCount);
+        buffer = buffer[writtenCount..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, 0, out writtenCount); // ACK Range Count: A variable-length integer specifying the number of ACK Range fields in the frame.
+        buffer = buffer[writtenCount..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, packetsCounts, out writtenCount);
+        buffer = buffer[writtenCount..];
+        frame.Length = frame.Length - buffer.Length;
+        return frame;
+    }
+
+    private static void ThrowInvalidSourceConnectionIdParameter() =>
+        throw new QuicException(ErrorType.TransportParameterError, "Client Transport Parameter InitialSourceConnectionId does not match its Initial Packet Source Connection Id");
+}
+
+
+internal sealed class QuicPacketWriter
+{
+    private struct Packet
+    {
+        public EndPoint EndPoint { get; set; }
+        public required PooledArrayOwner Raw { get; init; }
+    }
+
+    private readonly Socket? _socket;
+    private PacketNumberSpaces _sendingPacketNumberSpace = new();
+    private Channel<Packet> _channel = Channel.CreateUnbounded<Packet>(new UnboundedChannelOptions() { SingleReader = true, AllowSynchronousContinuations = false });
+
+    public QuicPacketWriter()
+    {
+    }
+
+    public QuicPacketWriter(Socket socket)
+    {
+        _socket = socket;
+    }
+
+    public async Task Run(CancellationToken token = default)
+    {
+        if (_socket is null)
+            throw new InvalidOperationException("Socket is null");
+        token.Register(() => _channel.Writer.Complete());
+        await foreach (var item in _channel.Reader.ReadAllAsync(token))
+        {
+            await _socket.SendToAsync(item.Raw.Memory, item.EndPoint, token);
+            item.Raw.Dispose();
+        }
+    }
+
+    internal void SendHandshake(ServerHandshakePacket handshakePacket, PooledArrayOwner handshakeCryptoFrame, Span<byte> serverTrafficSecret, EndPoint address)
+    {
+        var serverPacketNumber = _sendingPacketNumberSpace.Handshake++;
+        handshakePacket = handshakePacket with { PacketNumber = serverPacketNumber };
+        SerializeHandshakePacket(handshakePacket, handshakeCryptoFrame);
+        _channel.Writer.TryWrite(new() { Raw = handshakePacket.Raw, EndPoint = address });
+    }
+
+    internal void SendInitialPacket(ServerInitialPacket serverInitialPacket, PooledArrayOwner initialCryptoFrame, PooledArrayOwner ackFrame, EndPoint address)
+    {
+        var serverPacketNumber = _sendingPacketNumberSpace.Initial++;
+        serverInitialPacket = serverInitialPacket with { PacketNumber = serverPacketNumber };
+        SerializeInitialPacket(serverInitialPacket, initialCryptoFrame, ackFrame);
+        _channel.Writer.TryWrite(new() { Raw = serverInitialPacket.Raw, EndPoint = address });
+    }
+
     /// <summary>
     /// Serialzies an initial packet to the destination.
-    /// Handshake Packet {
+    /// Initial Packet {
     ///   Header Form (1) = 1,
     ///   Fixed Bit(1) = 1,
-    ///   Long Packet Type(2) = 10,
+    ///   Long Packet Type(2) = 0x00,
     ///   Reserved Bits(2),
     ///   Packet Number Length(2),
     ///   Version (32),
@@ -445,18 +500,18 @@ public sealed class QuicConnection
     /// <param name="cryptoFrame"></param>
     /// <param name="ackFrame"></param>
     /// <returns>The length of the serialized packet.</returns>
-    internal int SerializeInitialPacket(InitialPacket initialPacket, ArrayOwner cryptoFrame, ArrayOwner ackFrame)
+    internal static int SerializeInitialPacket(ServerInitialPacket initialPacket, PooledArrayOwner cryptoFrame, PooledArrayOwner ackFrame)
     {
-        // Max Longer header size 47 
+        // Max Longer header size 60 (given empty token)
         var destination = initialPacket.Raw.Span;
         var buffer = destination;
-        Debug.Assert(buffer.Length > 47 + cryptoFrame.Length + ackFrame.Length);
+        Debug.Assert(buffer.Length > 60 + cryptoFrame.Length + ackFrame.Length);
 
         // PacketNumberLength is always 1, hence one less value.
         var packetNumber = initialPacket.PacketNumber;
         var packetNumberLength = VariableLenghtIntegerDecoder.GetLength(packetNumber);
         Debug.Assert(packetNumberLength == 1);
-        buffer[0] = 0b1110_0000; // PacketNumberLength-1 is hardcoded here.
+        buffer[0] = 0b1100_0000; // PacketNumberLength-1 is hardcoded here.
         buffer = buffer[1..];
 
         // Version: one.
@@ -491,12 +546,12 @@ public sealed class QuicConnection
         // Prepare server initial secret
         Span<byte> serverInitialSecret = stackalloc byte[32];
         ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        CalculateHeaderProtectionMask(initialPacket.DestinationConnectionId, serverInLabel, serverInitialSecret);
+        QuicProtection.CalculateHeaderProtectionMask(initialPacket.DestinationConnectionId, serverInLabel, serverInitialSecret);
 
         // Packet protecion keys
         Span<byte> packetKey = stackalloc byte[16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
-        GetPacketProtectionIV(serverInitialSecret, packetKey, ivPacketProtection);
+        QuicProtection.GetPacketProtectionIV(serverInitialSecret, packetKey, ivPacketProtection);
 
         // Packet Number
         VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out packetNumberLength);
@@ -524,7 +579,7 @@ public sealed class QuicConnection
 
         // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];
-        GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
+        QuicProtection.GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
 
         // Protect the packet number and the packet number length.
         destination[0] ^= (byte)(mask[0] & 0x0F);
@@ -535,35 +590,39 @@ public sealed class QuicConnection
         return initialPacket.Raw.Length;
     }
 
-    private void CreateHandshakePacket(
-        Span<byte> destination,
-        ReadOnlyMemory<byte> dcid,
-        ReadOnlyMemory<byte> scid,
-        ArrayOwner cryptoFrame,
-        ArrayOwner ackFrame)
+    /// <summary>
+    /// Serialzies an initial packet to the destination.
+    /// Handshake Packet {
+    ///   Header Form (1) = 1,
+    ///   Fixed Bit(1) = 1,
+    ///   Long Packet Type(2) = 0x02,
+    ///   Reserved Bits(2),
+    ///   Packet Number Length(2),
+    ///   Version (32),
+    ///   Destination Connection ID Length(8),
+    ///   Destination Connection ID(0..160),
+    ///   Source Connection ID Length(8),
+    ///   Source Connection ID(0..160),
+    ///   Length(i),
+    ///   Packet Number(8..32),
+    ///   Packet Payload(8..),
+    /// }
+    /// </summary>
+    /// <param name="serverHandshakePacket"></param>
+    /// <param name="cryptoFrame"></param>
+    /// <returns>The length of the serialized packet.</returns>
+    private static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame)
     {
-        //Handshake Packet {
-        //  Header Form (1) = 1,
-        //  Fixed Bit (1) = 1,
-        //  Long Packet Type (2) = 2,
-        //  Reserved Bits (2),
-        //  Packet Number Length (2),
-        //  Version (32),
-        //  Destination Connection ID Length (8),
-        //  Destination Connection ID (0..160),
-        //  Source Connection ID Length (8),
-        //  Source Connection ID (0..160),
-        //  Length (i),
-        //  Packet Number (8..32),
-        //  Packet Payload (8..),
-        //}
-
-        // Max Longer header size 47 
+        // Max Longer header size 59 
+        var destination = serverHandshakePacket.Raw.Span;
         var buffer = destination;
-        Debug.Assert(buffer.Length > 47 + cryptoFrame.Length + ackFrame.Length);
+        Debug.Assert(buffer.Length > 59 + cryptoFrame.Length);
 
         // PacketNumberLength is always 1, hence one less value.
-        buffer[0] = 0b1110_0000;
+        var packetNumber = serverHandshakePacket.PacketNumber;
+        var packetNumberLength = VariableLenghtIntegerDecoder.GetLength(packetNumber);
+        Debug.Assert(packetNumberLength == 1);
+        buffer[0] = 0b1110_0000; // PacketNumberLength-1 is hardcoded here.
         buffer = buffer[1..];
 
         // Version: one.
@@ -571,70 +630,104 @@ public sealed class QuicConnection
         buffer = buffer[4..];
 
         // Destination Connection Id (Length and value)
-        VariableLenghtIntegerDecoder.TryWrite(buffer, dcid.Length, out var writtenCount);
+        VariableLenghtIntegerDecoder.TryWrite(buffer, serverHandshakePacket.DestinationConnectionId.Length, out var writtenCount);
         Debug.Assert(writtenCount == 1);
         buffer = buffer[1..];
-        dcid.Span.CopyTo(buffer);
-        buffer = buffer[dcid.Length..];
+        serverHandshakePacket.DestinationConnectionId.Span.CopyTo(buffer);
+        buffer = buffer[serverHandshakePacket.DestinationConnectionId.Length..];
 
         // Source Connection Id (Length and value)
-        VariableLenghtIntegerDecoder.TryWrite(buffer, scid.Length, out writtenCount);
+        VariableLenghtIntegerDecoder.TryWrite(buffer, serverHandshakePacket.SourceConnectionId.Length, out writtenCount);
         Debug.Assert(writtenCount == 1);
         buffer = buffer[1..];
-        scid.Span.CopyTo(buffer);
-        buffer = buffer[scid.Length..];
+        serverHandshakePacket.SourceConnectionId.Span.CopyTo(buffer);
+        buffer = buffer[serverHandshakePacket.SourceConnectionId.Length..];
+
+        // Token Length must be zero when sent by the server
+        buffer[0] = 0;
+        buffer = buffer[1..];
 
         // Length
-        var packetNumber = _sendingPacketNumberSpace.Handshake;
-        _sendingPacketNumberSpace.Handshake++;
-        var length = VariableLenghtIntegerDecoder.GetLength(packetNumber) + cryptoFrame.Length + ackFrame.Length;
+        var length = packetNumberLength + cryptoFrame.Length + 16; // 16 is the tag length after encoding.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, buffer.Length);
         VariableLenghtIntegerDecoder.TryWrite(buffer, length, out writtenCount);
         buffer = buffer[writtenCount..];
+        Span<byte> headerProtectionSampleBase = buffer; // After the length, offset 4 is added later.
+
+        // Prepare server initial secret
+        Span<byte> serverInitialSecret = stackalloc byte[32];
+        ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
+        QuicProtection.CalculateHeaderProtectionMask(serverHandshakePacket.DestinationConnectionId, serverInLabel, serverInitialSecret);
+
+        // Packet protecion keys
+        Span<byte> packetKey = stackalloc byte[16];
+        Span<byte> ivPacketProtection = stackalloc byte[12];
+        QuicProtection.GetPacketProtectionIV(serverInitialSecret, packetKey, ivPacketProtection);
 
         // Packet Number
-        VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out writtenCount);
-        buffer = buffer[writtenCount..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out packetNumberLength);
+        Span<byte> packetNumberSerialized = buffer[..packetNumberLength];
+        buffer = buffer[packetNumberLength..];
 
+        // AEAD Packet encryption
+        // XOR last bytes of IV with packet number
+        Span<byte> nonce = ivPacketProtection;
+        for (int i = 0; i < packetNumberLength; i++)
+            nonce[12 - packetNumberLength + i] ^= packetNumberSerialized[i];
+
+        // Encrypt payload (in-place)
+        // Tag is written at the end of the encrypted data. Length of the encrypted data is the same as the input.
+        // Associated data is the unencrypted long header
         cryptoFrame.Span.CopyTo(buffer);
-        buffer = buffer[cryptoFrame.Length..];
-        ackFrame.Span.CopyTo(buffer);
-        buffer = buffer[ackFrame.Length..];
+        Span<byte> packetPayload = buffer.Slice(0, cryptoFrame.Length);
+        using var aesgcm = new AesGcm(packetKey, tagSizeInBytes: 16);
+        aesgcm.Encrypt(nonce, packetPayload,
+            buffer[..(cryptoFrame.Length)],
+            tag: buffer.Slice(cryptoFrame.Length, 16),
+            associatedData: destination[..(destination.Length - buffer.Length)]);
+        buffer = buffer[(cryptoFrame.Length + 16)..]; // Tag size is 16 bytes.
 
-        //CalculateHeaderProtectionMask(dcid,
+        // Apply Header Protection
+        Span<byte> mask = stackalloc byte[16];
+        QuicProtection.GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
 
-        //GetPacketProtectionIV(
+        // Protect the packet number and the packet number length.
+        destination[0] ^= (byte)(mask[0] & 0x0F);
+        for (int i = 0; i < packetNumberLength; i++)
+            packetNumberSerialized[i] ^= mask[i + 1];
 
-        //using var aesgcm = new AesGcm(packetKey, 16);
-        //aesgcm.Decrypt(nonce, packetPayload, tag, packetPayload, span[0..(offset + bytesConsumed + packetNumberLength)]);
-
+        serverHandshakePacket.Raw.Length = destination.Length - buffer.Length;
+        return serverHandshakePacket.Raw.Length;
     }
-
-    private static void ThrowInvalidSourceConnectionIdParameter() =>
-        throw new QuicException(ErrorType.TransportParameterError, "Client Transport Parameter InitialSourceConnectionId does not match its Initial Packet Source Connection Id");
 }
 
-
-internal sealed class QuicPacketWriter
+internal sealed class CryptoOffsetBuffer
 {
-    private readonly Socket? _socket;
+    private int _currentOffset = 0;
 
-    public QuicPacketWriter()
-    {
-    }
+    private readonly Dictionary<int, QMemory> _buffer = new();
 
-    public QuicPacketWriter(Socket socket)
+    internal (IReadOnlyCollection<QMemory> Data, int Length) Append(int offset, QMemory data)
     {
-        _socket = socket;
-    }
+        ArgumentOutOfRangeException.ThrowIfLessThan(offset, _currentOffset);
+        if (_currentOffset != offset)
+        {
+            _buffer.TryAdd(offset, data);
+            return ([], 0);
+        }
 
-    public ValueTask<int> SendHandshake(ArrayOwner crytoFrame, ArrayOwner ackFrame, EndPoint address)
-    {
-        // todo save to a channel and retrieve in a loop to send
-        return _socket?.SendToAsync(crytoFrame.Memory, address) ?? ValueTask.FromResult(0);
-    }
+        _currentOffset += data.Length;
+        return ([data], data.Length);
 
-    private void WriteLongHeader()
-    {
+        List<QMemory> segments = [];
+        int totalLength = 0;
+        while (_buffer.TryGetValue(_currentOffset, out var segment))
+        {
+            _currentOffset += segment.Length;
+            segments.Add(segment);
+            totalLength += segment.Length;
+            _buffer.Remove(_currentOffset);
+        }
+        return (segments, totalLength);
     }
 }

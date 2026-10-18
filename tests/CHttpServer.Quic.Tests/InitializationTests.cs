@@ -2,10 +2,8 @@
 using System.Net;
 using System.Net.Quic;
 using System.Net.Security;
-using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Security.Cryptography.X509Certificates;
-using Org.BouncyCastle.Tls;
 using Xunit;
 using static CHttpServer.Quic.ArrayPoolManager;
 
@@ -38,7 +36,7 @@ public class InitializationTests
     }
 
     [Fact]
-    public async Task Open()
+    public async Task ManualTest()
     {
         CancellationTokenSource stop = new();
         var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 7297), Backlog = 1 });
@@ -52,7 +50,7 @@ public class InitializationTests
     [Fact]
     public async Task Rfc9001Sample_ParseInitialPacket()
     {
-        var result = CHttpServer.Quic.QuicConnection.ParseClientInitialPacket(new ArrayOwner(null, _sampleInput));
+        var result = CHttpServer.Quic.QuicConnection.ParseClientInitialPacket(new QMemory(_sampleInput));
 
         ReadOnlySpan<byte> expectedResult = [
             0x06, 0x00, 0x40, 0xf1, 0x01, 0x00, 0x00, 0xed, 0x03, 0x03, 0xeb, 0xf8, 0xfa, 0x56, 0xf1, 0x29 , 0x39, 0xb9, 0x58, 0x4a, 0x38, 0x96, 0x47, 0x2e, 0xc4, 0x0b, 0xb8, 0x63, 0xcf, 0xd3, 0xe8, 0x68,
@@ -74,7 +72,7 @@ public class InitializationTests
     public async Task Rfc9001Sample_CreateFromInitialPacket()
     {
         var connection = CHttpServer.Quic.QuicConnection.CreateFromInitialPacket(
-            new ArrayOwner(null, _sampleInput),
+            new QMemory(_sampleInput),
             new System.Net.Sockets.SocketReceiveFromResult() { RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5100) },
             new QuicPacketWriter(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
 
@@ -86,12 +84,9 @@ public class InitializationTests
     [Fact]
     public async Task InitialPacketResponseSerialization()
     {
-        var connection = new CHttpServer.Quic.QuicConnection(new SocketReceiveFromResult(), new(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
         var cryptoFramePayload = Enumerable.Sequence(0, 1200, 1).Select(x => (byte)x).ToArray();
-        var initialServerPacket = new InitialPacket()
+        var initialServerPacket = new ServerInitialPacket()
         {
-            IsCompleted = true,
-            IsParsed = false,
             DestinationConnectionId = new byte[] { 1, 2, 3 },
             PacketNumber = 1,
             Raw = new(null, new byte[QuicListener.MaxUpdMessageSize]),
@@ -99,14 +94,15 @@ public class InitializationTests
         };
 
         // Act: serialize and then parse.
-        int length = connection.SerializeInitialPacket(initialServerPacket, new ArrayOwner(null, cryptoFramePayload), new ArrayOwner(null, []));
+        QuicPacketWriter.SerializeInitialPacket(initialServerPacket, new PooledArrayOwner(null, cryptoFramePayload), new PooledArrayOwner(null, []));
         ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        var parsedInitialPacket = CHttpServer.Quic.QuicConnection.ParseInitialPacket(initialServerPacket.Raw, serverInLabel);
+        var parsedInitialPacket = CHttpServer.Quic.QuicConnection.ParseInitialPacket(
+            new(initialServerPacket.Raw.Buffer, initialServerPacket.Raw.StartIndex, initialServerPacket.Raw.Length), serverInLabel);
 
         Assert.Equal(initialServerPacket.PacketNumber, parsedInitialPacket.PacketNumber);
         Assert.Equal(initialServerPacket.SourceConnectionId, parsedInitialPacket.SourceConnectionId);
         Assert.Equal(initialServerPacket.DestinationConnectionId, parsedInitialPacket.DestinationConnectionId);
-        Assert.Equal(int.Max(1200, cryptoFramePayload.Length), parsedInitialPacket.PayloadLength);
+        Assert.Equal(cryptoFramePayload.Length, parsedInitialPacket.PayloadLength);
     }
 
     private byte[] _sampleInput = [

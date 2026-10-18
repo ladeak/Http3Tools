@@ -179,7 +179,6 @@ internal sealed class QuicTlsServer(
                 case 2:
                 case 13:
                 case 16:
-                default:
                     ThrowInvalidParameter();
                     break;
             }
