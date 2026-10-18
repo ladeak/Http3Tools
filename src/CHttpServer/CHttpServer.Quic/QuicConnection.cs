@@ -10,9 +10,8 @@ using System.Threading.Channels;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
-using static CHttpServer.Quic.ArrayPoolManager;
-using TlsResult = (CHttpServer.Quic.ArrayPoolManager.PooledArrayOwner InitialCryptoFrame,
-    CHttpServer.Quic.ArrayPoolManager.PooledArrayOwner HandshakeCryptoFrame,
+using TlsResult = (CHttpServer.Quic.PooledArrayOwner InitialCryptoFrame,
+    CHttpServer.Quic.PooledArrayOwner HandshakeCryptoFrame,
     CHttpServer.Quic.TransportParameters ClientParameters,
     byte[] TlsTrafficSecret);
 

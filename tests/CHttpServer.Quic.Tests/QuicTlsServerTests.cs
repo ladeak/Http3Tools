@@ -37,7 +37,7 @@ public sealed class QuicTlsServerTests
     [InlineData(0)]
     [InlineData(2)]
     [InlineData(13)]
-    [InlineData(17)]
+    [InlineData(16)]
     public void ProcessTransportParameters_ProhibitiedClientPropertiesThrows(int id)
     {
         var input = new byte[3];
