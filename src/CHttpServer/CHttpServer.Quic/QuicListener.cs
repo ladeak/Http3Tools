@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using CHttpServer.Quic.Data;
 
 namespace CHttpServer.Quic;
 
@@ -33,6 +34,20 @@ public sealed class QuicListener : IDisposable
     }
 
     public async Task ListenAsync(CancellationToken token)
+    {
+        try
+        {
+            var writing = _quicPacketWriter.Run(token);
+            await ListenAsyncCore(token);
+            await writing;
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown
+        }
+    }
+
+    private async Task ListenAsyncCore(CancellationToken token)
     {
         var remoteEndpoint = new IPEndPoint(IPAddress.Any, 0);
         while (!token.IsCancellationRequested)

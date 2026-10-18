@@ -1,4 +1,4 @@
-﻿namespace CHttpServer.Quic;
+﻿namespace CHttpServer.Quic.Crypto;
 
 internal enum EncryptionLevel
 {

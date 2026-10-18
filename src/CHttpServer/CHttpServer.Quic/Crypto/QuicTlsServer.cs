@@ -1,5 +1,6 @@
 ﻿using System.Numerics;
 using System.Security.Cryptography.X509Certificates;
+using CHttpServer.Quic.Data;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Pkcs;
@@ -7,7 +8,7 @@ using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
 
-namespace CHttpServer.Quic;
+namespace CHttpServer.Quic.Crypto;
 
 internal sealed class QuicTlsServer(
     BcTlsCrypto crypto,

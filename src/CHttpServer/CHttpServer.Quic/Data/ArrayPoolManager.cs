@@ -1,6 +1,6 @@
 ﻿using System.Buffers;
 
-namespace CHttpServer.Quic;
+namespace CHttpServer.Quic.Data;
 
 internal class ArrayPoolManager(ArrayPool<byte> arrayPool)
 {

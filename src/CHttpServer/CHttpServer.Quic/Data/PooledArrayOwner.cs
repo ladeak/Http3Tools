@@ -1,32 +1,25 @@
-﻿namespace CHttpServer.Quic;
+﻿using System.Diagnostics;
 
-internal struct QMemory
+namespace CHttpServer.Quic.Data;
+
+internal sealed class PooledArrayOwner : IDisposable
 {
-    public QMemory(byte[] buffer) : this(buffer, buffer.Length)
+    private bool _disposed = false;
+
+    public PooledArrayOwner(ArrayPoolManager? source, byte[] buffer) : this(source, buffer, buffer.Length)
     {
     }
 
-    public QMemory(byte[] buffer, int length)
+    public PooledArrayOwner(ArrayPoolManager? source, byte[] buffer, int length)
     {
+        Source = source;
         Buffer = buffer;
         Length = length;
     }
 
-    public QMemory(byte[] buffer, int start, int length)
-    {
-        Buffer = buffer;
-        StartIndex = start;
-        Length = length;
-    }
+    public ArrayPoolManager? Source { get; }
 
-    public QMemory(QMemory data, int start, int length)
-    {
-        Buffer = data.Buffer;
-        StartIndex = start;
-        Length = length;
-    }
-
-    public byte[] Buffer { get; } = [];
+    public byte[] Buffer { get; }
 
     public int StartIndex
     {
@@ -53,4 +46,15 @@ internal struct QMemory
     public Span<byte> Span => Buffer.AsSpan(StartIndex, Length);
 
     public Memory<byte> Memory => Buffer.AsMemory(StartIndex, Length);
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            Debug.Fail("Double dispose");
+            return;
+        }
+        _disposed = true;
+        Source?.Return(this);
+    }
 }

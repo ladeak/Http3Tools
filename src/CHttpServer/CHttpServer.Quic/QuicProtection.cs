@@ -6,7 +6,6 @@ internal static class QuicProtection
 {
     internal static void CalculateHeaderProtectionMask(ReadOnlyMemory<byte> dcid, ReadOnlySpan<byte> label, Span<byte> clientServerInitialSecret)
     {
-        // Header protection removed
         ReadOnlySpan<byte> salt = [0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a];
         Span<byte> initialSecret = stackalloc byte[32];
         int prkLength = HKDF.Extract(HashAlgorithmName.SHA256, dcid.Span, salt, initialSecret);

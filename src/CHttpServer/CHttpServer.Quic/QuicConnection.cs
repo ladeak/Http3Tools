@@ -7,56 +7,20 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Channels;
+using CHttpServer.Quic.Crypto;
+using CHttpServer.Quic.Data;
+using CHttpServer.Quic.Packets;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
-using TlsResult = (CHttpServer.Quic.PooledArrayOwner InitialCryptoFrame,
-    CHttpServer.Quic.PooledArrayOwner HandshakeCryptoFrame,
-    CHttpServer.Quic.TransportParameters ClientParameters,
+using TlsResult = (CHttpServer.Quic.Data.PooledArrayOwner InitialCryptoFrame,
+    CHttpServer.Quic.Data.PooledArrayOwner HandshakeCryptoFrame,
+    CHttpServer.Quic.Data.TransportParameters ClientParameters,
     byte[] TlsTrafficSecret);
 
 namespace CHttpServer.Quic;
 
 internal readonly struct ConnectionId(string ConnectionId, long SequenceNumber);
-
-internal ref struct ServerInitialPacket
-{
-    public ulong PacketNumber { get; init; }
-    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
-    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
-    public int PayloadOffset { get; set; }
-    public int PayloadLength { get; set; }
-    public required PooledArrayOwner Raw { get; init; }
-}
-
-internal ref struct InitialPacket
-{
-    public required bool IsParsed { get; init; }
-    public required bool IsCompleted { get; init; }
-    public ulong PacketNumber { get; init; }
-    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
-    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
-    public int PayloadOffset { get; set; }
-    public int PayloadLength { get; set; }
-    public required QMemory Raw { get; init; }
-}
-
-internal ref struct ServerHandshakePacket
-{
-    public ulong PacketNumber { get; init; }
-    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
-    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
-    public int PayloadOffset { get; set; }
-    public int PayloadLength { get; set; }
-    public PooledArrayOwner Raw { get; init; }
-}
-
-internal struct PacketNumberSpaces
-{
-    public ulong Initial { get; set; }
-    public ulong Handshake { get; set; }
-    public ulong ApplicationData { get; set; }
-}
 
 public sealed class QuicConnection
 {
@@ -290,11 +254,11 @@ public sealed class QuicConnection
         if (!VariableLenghtIntegerDecoder.TryRead(payload[consumedOffset..], out ulong length, out var consumedLength))
             throw new InvalidOperationException("Invalid length");
 
-        var orderedCryptoFrames = _cryptoOffsetBuffer.Append(checked((int)offset), new(clientInitialPacket.Raw,
+        var orderedCryptoFrames = _cryptoOffsetBuffer.Insert(checked((int)offset), new(clientInitialPacket.Raw,
             clientInitialPacket.PayloadOffset + consumedOffset + consumedLength, checked((int)length)));
 
         _serverParameters.OriginalDestinationConnectionId = clientInitialPacket.DestinationConnectionId;
-        var cryptoResult = ProcessCryptoPayload(orderedCryptoFrames.Data, orderedCryptoFrames.Length);
+        var cryptoResult = ProcessCryptoPayload(orderedCryptoFrames.Data, orderedCryptoFrames.TotalLength);
         if (!cryptoResult.HasValue)
             return;
         var cryptoResponse = cryptoResult.Value;
@@ -343,7 +307,7 @@ public sealed class QuicConnection
         protocol.OfferInput(clientHelloHeader, 0, 5);
         ArrayPool<byte>.Shared.Return(clientHelloHeader);
         foreach (var item in data)
-            protocol.OfferInput(item.Buffer, item.StartIndex, item.Length);        
+            protocol.OfferInput(item.Buffer, item.StartIndex, item.Length);
 
         if (!TryReadTlsCryptoFrames(protocol, out var frames))
             return null;
@@ -459,11 +423,11 @@ internal sealed class QuicPacketWriter
         }
     }
 
-    internal void SendHandshake(ServerHandshakePacket handshakePacket, PooledArrayOwner handshakeCryptoFrame, Span<byte> serverTrafficSecret, EndPoint address)
+    internal void SendHandshake(ServerHandshakePacket handshakePacket, PooledArrayOwner handshakeCryptoFrame, ReadOnlySpan<byte> serverTrafficSecret, EndPoint address)
     {
         var serverPacketNumber = _sendingPacketNumberSpace.Handshake++;
         handshakePacket = handshakePacket with { PacketNumber = serverPacketNumber };
-        SerializeHandshakePacket(handshakePacket, handshakeCryptoFrame);
+        SerializeHandshakePacket(handshakePacket, handshakeCryptoFrame, serverTrafficSecret);
         _channel.Writer.TryWrite(new() { Raw = handshakePacket.Raw, EndPoint = address });
     }
 
@@ -610,7 +574,7 @@ internal sealed class QuicPacketWriter
     /// <param name="serverHandshakePacket"></param>
     /// <param name="cryptoFrame"></param>
     /// <returns>The length of the serialized packet.</returns>
-    private static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame)
+    private static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame, ReadOnlySpan<byte> serverTrafficSecret)
     {
         // Max Longer header size 59 
         var destination = serverHandshakePacket.Raw.Span;
@@ -642,10 +606,6 @@ internal sealed class QuicPacketWriter
         serverHandshakePacket.SourceConnectionId.Span.CopyTo(buffer);
         buffer = buffer[serverHandshakePacket.SourceConnectionId.Length..];
 
-        // Token Length must be zero when sent by the server
-        buffer[0] = 0;
-        buffer = buffer[1..];
-
         // Length
         var length = packetNumberLength + cryptoFrame.Length + 16; // 16 is the tag length after encoding.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, buffer.Length);
@@ -653,15 +613,10 @@ internal sealed class QuicPacketWriter
         buffer = buffer[writtenCount..];
         Span<byte> headerProtectionSampleBase = buffer; // After the length, offset 4 is added later.
 
-        // Prepare server initial secret
-        Span<byte> serverInitialSecret = stackalloc byte[32];
-        ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        QuicProtection.CalculateHeaderProtectionMask(serverHandshakePacket.DestinationConnectionId, serverInLabel, serverInitialSecret);
-
         // Packet protecion keys
         Span<byte> packetKey = stackalloc byte[16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
-        QuicProtection.GetPacketProtectionIV(serverInitialSecret, packetKey, ivPacketProtection);
+        QuicProtection.GetPacketProtectionIV(serverTrafficSecret, packetKey, ivPacketProtection);
 
         // Packet Number
         VariableLenghtIntegerDecoder.TryWrite(buffer, packetNumber, out packetNumberLength);
@@ -688,7 +643,7 @@ internal sealed class QuicPacketWriter
 
         // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];
-        QuicProtection.GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
+        QuicProtection.GenerateAesHpMask(serverTrafficSecret, headerProtectionSampleBase[4..20], mask);
 
         // Protect the packet number and the packet number length.
         destination[0] ^= (byte)(mask[0] & 0x0F);
@@ -697,36 +652,5 @@ internal sealed class QuicPacketWriter
 
         serverHandshakePacket.Raw.Length = destination.Length - buffer.Length;
         return serverHandshakePacket.Raw.Length;
-    }
-}
-
-internal sealed class CryptoOffsetBuffer
-{
-    private int _currentOffset = 0;
-
-    private readonly Dictionary<int, QMemory> _buffer = new();
-
-    internal (IReadOnlyCollection<QMemory> Data, int Length) Append(int offset, QMemory data)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(offset, _currentOffset);
-        if (_currentOffset != offset)
-        {
-            _buffer.TryAdd(offset, data);
-            return ([], 0);
-        }
-
-        _currentOffset += data.Length;
-        return ([data], data.Length);
-
-        List<QMemory> segments = [];
-        int totalLength = 0;
-        while (_buffer.TryGetValue(_currentOffset, out var segment))
-        {
-            _currentOffset += segment.Length;
-            segments.Add(segment);
-            totalLength += segment.Length;
-            _buffer.Remove(_currentOffset);
-        }
-        return (segments, totalLength);
     }
 }
