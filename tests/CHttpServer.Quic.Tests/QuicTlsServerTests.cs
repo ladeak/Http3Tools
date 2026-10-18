@@ -1,4 +1,6 @@
 ﻿using System.Security.Cryptography.X509Certificates;
+using CHttpServer.Quic.Crypto;
+using CHttpServer.Quic.Data;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
 using Xunit;

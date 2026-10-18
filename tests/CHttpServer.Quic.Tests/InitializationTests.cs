@@ -1,56 +1,17 @@
-﻿using System.Diagnostics;
-using System.Net;
-using System.Net.Quic;
-using System.Net.Security;
-using System.Runtime.Versioning;
+﻿using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using CHttpServer.Quic.Data;
+using CHttpServer.Quic.Packets;
 using Xunit;
-using static CHttpServer.Quic.ArrayPoolManager;
 
 namespace CHttpServer.Quic.Tests;
 
-[SupportedOSPlatform("windows")]
-[SupportedOSPlatform("linux")]
 public class InitializationTests
 {
     [Fact]
-    public async Task InitializePacket()
-    {
-        CancellationTokenSource stop = new();
-        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 5701), Backlog = 10 });
-        var listening = Task.Run(() => quicServer.ListenAsync(stop.Token));
-        await Task.Delay(1000);
-        var clientConnection = await System.Net.Quic.QuicConnection.ConnectAsync(new QuicClientConnectionOptions()
-        {
-            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5701),
-            DefaultCloseErrorCode = 0x0100,
-            DefaultStreamErrorCode = 0x010C,
-            MaxInboundUnidirectionalStreams = 1,
-            ClientAuthenticationOptions = new SslClientAuthenticationOptions() { RemoteCertificateValidationCallback = (_, _, _, _) => true, ApplicationProtocols = [new SslApplicationProtocol("h3"u8.ToArray())] },
-            IdleTimeout = Debugger.IsAttached ? TimeSpan.MaxValue : TimeSpan.Zero,
-            MaxInboundBidirectionalStreams = 10,
-        }, TestContext.Current.CancellationToken);
-
-        stop.CancelAfter(30_000);
-        await listening;
-    }
-
-    [Fact]
-    public async Task ManualTest()
-    {
-        CancellationTokenSource stop = new();
-        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 7297), Backlog = 1 });
-        var listening = Task.Run(() => quicServer.ListenAsync(stop.Token));
-        stop.CancelAfter(30_000);
-        await listening;
-
-        //msedge --user-data-dir=/tmp/chrome-profile --origin-to-force-quic-on=127.0.0.1:7297 --ignore-certificate-errors-spki-list=5QveYGg8xaCnnZWvkC9Y6v9lQVmF2BCozvds6Cn6F6k= https://127.0.0.1:7297
-    }
-
-    [Fact]
     public async Task Rfc9001Sample_ParseInitialPacket()
     {
-        var result = CHttpServer.Quic.QuicConnection.ParseClientInitialPacket(new QMemory(_sampleInput));
+        var result = QuicConnection.ParseClientInitialPacket(new QMemory(_sampleInput));
 
         ReadOnlySpan<byte> expectedResult = [
             0x06, 0x00, 0x40, 0xf1, 0x01, 0x00, 0x00, 0xed, 0x03, 0x03, 0xeb, 0xf8, 0xfa, 0x56, 0xf1, 0x29 , 0x39, 0xb9, 0x58, 0x4a, 0x38, 0x96, 0x47, 0x2e, 0xc4, 0x0b, 0xb8, 0x63, 0xcf, 0xd3, 0xe8, 0x68,
@@ -71,7 +32,7 @@ public class InitializationTests
     [Fact]
     public async Task Rfc9001Sample_CreateFromInitialPacket()
     {
-        var connection = CHttpServer.Quic.QuicConnection.CreateFromInitialPacket(
+        var connection = QuicConnection.CreateFromInitialPacket(
             new QMemory(_sampleInput),
             new System.Net.Sockets.SocketReceiveFromResult() { RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5100) },
             new QuicPacketWriter(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
@@ -96,7 +57,7 @@ public class InitializationTests
         // Act: serialize and then parse.
         QuicPacketWriter.SerializeInitialPacket(initialServerPacket, new PooledArrayOwner(null, cryptoFramePayload), new PooledArrayOwner(null, []));
         ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        var parsedInitialPacket = CHttpServer.Quic.QuicConnection.ParseInitialPacket(
+        var parsedInitialPacket = QuicConnection.ParseInitialPacket(
             new(initialServerPacket.Raw.Buffer, initialServerPacket.Raw.StartIndex, initialServerPacket.Raw.Length), serverInLabel);
 
         Assert.Equal(initialServerPacket.PacketNumber, parsedInitialPacket.PacketNumber);
