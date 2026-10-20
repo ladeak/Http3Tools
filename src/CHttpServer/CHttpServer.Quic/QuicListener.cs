@@ -19,7 +19,7 @@ public sealed class QuicListener : IDisposable
     private readonly Dictionary<string, QuicConnection> _connectionIdMap = new();
     private readonly Socket _socket;
     private readonly Timer _timer;
-    private TaskCompletionSource<QuicConnection> _connectionRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly CancellationTokenSource _cts = new();
     private readonly QuicPacketWriter _quicPacketWriter;
     private readonly X509Certificate2 _certificate;
 
@@ -35,10 +35,11 @@ public sealed class QuicListener : IDisposable
 
     public async Task ListenAsync(CancellationToken token)
     {
+        token.Register(() => _cts.Cancel());
         try
         {
-            var writing = _quicPacketWriter.Run(token);
-            await ListenAsyncCore(token);
+            var writing = _quicPacketWriter.Run(_cts.Token);
+            await ListenAsyncCore(_cts.Token);
             await writing;
         }
         catch (OperationCanceledException)
@@ -81,13 +82,6 @@ public sealed class QuicListener : IDisposable
         // else start on a separate thread?
     }
 
-    public async Task<QuicConnection> AcceptConnectionAsync(CancellationToken token)
-    {
-        var connection = await _connectionRequest.Task;
-        _connectionRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        return connection;
-    }
-
     public void Heartbeat(object? state)
     {
         // PING frames on connectionse
@@ -95,6 +89,7 @@ public sealed class QuicListener : IDisposable
 
     public void Dispose()
     {
+        _cts.Cancel();
         _timer.Dispose();
         _socket.Close();
     }

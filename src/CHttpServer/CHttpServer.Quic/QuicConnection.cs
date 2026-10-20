@@ -263,7 +263,7 @@ public sealed class QuicConnection
             return;
         var cryptoResponse = cryptoResult.Value;
 
-        if (cryptoResponse.ClientParameters == null || clientInitialPacket.SourceConnectionId.Span.SequenceEqual(cryptoResponse.ClientParameters.InitialSourceConnectionId))
+        if (cryptoResponse.ClientParameters == null || !clientInitialPacket.SourceConnectionId.Span.SequenceEqual(cryptoResponse.ClientParameters.InitialSourceConnectionId))
             ThrowInvalidSourceConnectionIdParameter();
         _clientParameters = cryptoResponse.ClientParameters;
 
@@ -439,6 +439,12 @@ internal sealed class QuicPacketWriter
         _channel.Writer.TryWrite(new() { Raw = serverInitialPacket.Raw, EndPoint = address });
     }
 
+    internal static int SerializeInitialPacket(ServerInitialPacket initialPacket, PooledArrayOwner cryptoFrame, PooledArrayOwner ackFrame)
+    {
+        ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
+        return SerializeInitialPacket(initialPacket, cryptoFrame, ackFrame, serverInLabel);
+    }
+
     /// <summary>
     /// Serialzies an initial packet to the destination.
     /// Initial Packet {
@@ -463,7 +469,7 @@ internal sealed class QuicPacketWriter
     /// <param name="cryptoFrame"></param>
     /// <param name="ackFrame"></param>
     /// <returns>The length of the serialized packet.</returns>
-    internal static int SerializeInitialPacket(ServerInitialPacket initialPacket, PooledArrayOwner cryptoFrame, PooledArrayOwner ackFrame)
+    internal static int SerializeInitialPacket(ServerInitialPacket initialPacket, PooledArrayOwner cryptoFrame, PooledArrayOwner ackFrame, ReadOnlySpan<byte> label)
     {
         // Max Longer header size 60 (given empty token)
         var destination = initialPacket.Raw.Span;
@@ -508,8 +514,7 @@ internal sealed class QuicPacketWriter
 
         // Prepare server initial secret
         Span<byte> serverInitialSecret = stackalloc byte[32];
-        ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        QuicProtection.CalculateHeaderProtectionMask(initialPacket.DestinationConnectionId, serverInLabel, serverInitialSecret);
+        QuicProtection.CalculateHeaderProtectionMask(initialPacket.DestinationConnectionId, label, serverInitialSecret);
 
         // Packet protecion keys
         Span<byte> packetKey = stackalloc byte[16];
@@ -552,6 +557,7 @@ internal sealed class QuicPacketWriter
         initialPacket.Raw.Length = destination.Length - buffer.Length;
         return initialPacket.Raw.Length;
     }
+
 
     /// <summary>
     /// Serialzies an initial packet to the destination.
