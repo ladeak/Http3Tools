@@ -58,7 +58,7 @@ public class IntegrationTests
         var received = new byte[QuicListener.MaxUpdMessageSize];
         await clientSocket.SendToAsync(_sampleInput, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, 7297));
 
-        var message1Length = await clientSocket.ReceiveAsync(received, SocketFlags.None); ;
+        var message1Length = await clientSocket.ReceiveAsync(received, SocketFlags.None);
         Assert.Equal(12, received.AsSpan(0, message1Length)[0] >> 4); // Initial packet
 
         var message2Length = await clientSocket.ReceiveAsync(received, SocketFlags.None);

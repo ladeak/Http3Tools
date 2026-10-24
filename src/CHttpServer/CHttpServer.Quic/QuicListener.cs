@@ -1,6 +1,9 @@
-﻿using System.Diagnostics;
+﻿using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO.Hashing;
 using System.Net;
 using System.Net.Sockets;
+using System.Numerics;
 using System.Security.Cryptography.X509Certificates;
 using CHttpServer.Quic.Data;
 
@@ -16,7 +19,7 @@ public sealed class QuicListenerSettings
 public sealed class QuicListener : IDisposable
 {
     internal const int MaxUpdMessageSize = 0x10000;
-    private readonly Dictionary<string, QuicConnection> _connectionIdMap = new();
+    private readonly Dictionary<ReadOnlyMemory<byte>, QuicConnection> _connectionIdMap = new(ReadOnlyMemoryOrdinalComparer.Instance);
     private readonly Socket _socket;
     private readonly Timer _timer;
     private readonly CancellationTokenSource _cts = new();
@@ -65,20 +68,35 @@ public sealed class QuicListener : IDisposable
         var longHeaderForm = (packet.Span[0] & 0b1000_0000) != 0;
         if (longHeaderForm)
             ParseLongHeader(packet, receiveFromResult);
+        else
+            Debugger.Break();
     }
 
     private void ParseLongHeader(QMemory packet, SocketReceiveFromResult receiveFromResult)
     {
         Debug.Assert((packet.Span[0] & 0b0100_0000) != 0);
         int packetType = (packet.Span[0] & 0b011_0000) >> 4;
-        if (packetType == 0)
+        if (packetType == 0) // Initial Packet
         {
-            var connection = QuicConnection.CreateFromInitialPacket(packet, receiveFromResult, _quicPacketWriter, _certificate);
-            if (connection != null)
+            var initialPacket = QuicPacketHeaderParser.ParseInitialHeader(packet);
+
+            if (_connectionIdMap.TryGetAlternateLookup<ReadOnlySpan<byte>>(out var lookup)
+                && (lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out var connection) || lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out connection)))
             {
-                //_connectionIdMap.Add(
+                connection.ProcessBurstInitialPacket(packet);
+            }
+            else
+            {
+                connection = QuicConnection.CreateFromInitialPacket(initialPacket, receiveFromResult, _quicPacketWriter, _certificate);
+                if (connection != null)
+                {
+                    _connectionIdMap.Add(connection.ServerConnectionId, connection);
+                    _connectionIdMap.Add(connection.ServerTransportParameter.OriginalDestinationConnectionId, connection);
+                }
             }
         }
+        else
+            Debugger.Break();
         // else start on a separate thread?
     }
 
@@ -92,5 +110,35 @@ public sealed class QuicListener : IDisposable
         _cts.Cancel();
         _timer.Dispose();
         _socket.Close();
+    }
+}
+
+internal sealed class ReadOnlyMemoryOrdinalComparer :
+            IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>,
+            IEqualityComparer<ReadOnlyMemory<byte>>
+{
+    public static readonly ReadOnlyMemoryOrdinalComparer Instance = new();
+
+    public bool Equals(ReadOnlyMemory<byte> left, ReadOnlyMemory<byte> right) =>
+        left.Span.SequenceEqual(right.Span);
+
+    public int GetHashCode(ReadOnlyMemory<byte> value) => ComputeHashCode(value.Span);
+
+    byte[] IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.Create(ReadOnlySpan<byte> span) =>
+        span.ToArray();
+
+    bool IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.Equals(
+        ReadOnlySpan<byte> span,
+        byte[] target) =>
+        span.SequenceEqual(target);
+
+    int IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.GetHashCode(ReadOnlySpan<byte> span) =>
+        ComputeHashCode(span);
+
+    private static int ComputeHashCode(ReadOnlySpan<byte> value)
+    {
+        if (value.Length == 16)
+            return new Guid(value).GetHashCode();
+        return BinaryPrimitives.ReadInt32LittleEndian(value);
     }
 }
