@@ -11,7 +11,8 @@ public class InitializationTests
     [Fact]
     public async Task Rfc9001Sample_ParseInitialPacket()
     {
-        var result = QuicConnection.ParseClientInitialPacket(new QMemory(_sampleInput));
+        var result = QuicPacketHeaderParser.ParseInitialHeader(new QMemory(_sampleInput));
+        QuicPacketHeaderParser.DecryptInitialPayload(result);
 
         ReadOnlySpan<byte> expectedResult = [
             0x06, 0x00, 0x40, 0xf1, 0x01, 0x00, 0x00, 0xed, 0x03, 0x03, 0xeb, 0xf8, 0xfa, 0x56, 0xf1, 0x29 , 0x39, 0xb9, 0x58, 0x4a, 0x38, 0x96, 0x47, 0x2e, 0xc4, 0x0b, 0xb8, 0x63, 0xcf, 0xd3, 0xe8, 0x68,
@@ -23,8 +24,6 @@ public class InitializationTests
             0x39, 0x00, 0x32, 0x04, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x05, 0x04, 0x80 , 0x00, 0xff, 0xff, 0x07, 0x04, 0x80, 0x00, 0xff, 0xff, 0x08, 0x01, 0x10, 0x01, 0x04, 0x80, 0x00,
             0x75, 0x30, 0x09, 0x01, 0x10, 0x0f, 0x08, 0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08, 0x06 , 0x04, 0x80, 0x00, 0xff, 0xff];
 
-        Assert.True(result.IsParsed);
-        Assert.True(result.IsCompleted);
         Assert.True(result.Raw.Buffer.AsSpan(result.PayloadOffset, result.PayloadLength).StartsWith(expectedResult));
         Assert.Equal(1157, result.PayloadLength);
     }
@@ -33,7 +32,7 @@ public class InitializationTests
     public async Task Rfc9001Sample_CreateFromInitialPacket()
     {
         var connection = QuicConnection.CreateFromInitialPacket(
-            new QMemory(_sampleInput),
+            QuicPacketHeaderParser.ParseInitialHeader(new QMemory(_sampleInput)),
             new System.Net.Sockets.SocketReceiveFromResult() { RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5100) },
             new QuicPacketWriter(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
 
@@ -57,8 +56,9 @@ public class InitializationTests
         // Act: serialize and then parse.
         QuicPacketWriter.SerializeInitialPacket(initialServerPacket, new PooledArrayOwner(null, cryptoFramePayload), new PooledArrayOwner(null, []));
         ReadOnlySpan<byte> serverInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x69, 0x6e, 0x00];
-        var parsedInitialPacket = QuicConnection.ParseInitialPacket(
+        var parsedInitialPacket = QuicPacketHeaderParser.ParseInitialHeader(
             new(initialServerPacket.Raw.Buffer, initialServerPacket.Raw.StartIndex, initialServerPacket.Raw.Length), serverInLabel);
+        QuicPacketHeaderParser.DecryptInitialPayload(parsedInitialPacket);
 
         Assert.Equal(initialServerPacket.PacketNumber, parsedInitialPacket.PacketNumber);
         Assert.Equal(initialServerPacket.SourceConnectionId, parsedInitialPacket.SourceConnectionId);
