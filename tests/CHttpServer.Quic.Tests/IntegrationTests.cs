@@ -41,7 +41,7 @@ public class IntegrationTests
         CancellationTokenSource stop = new();
         var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 7297), Backlog = 1 });
         var listening = Task.Run(() => quicServer.ListenAsync(stop.Token));
-        stop.CancelAfter(30_000);
+        stop.CancelAfter(60_000);
         await listening;
 
         //msedge --user-data-dir=/tmp/chrome-profile --origin-to-force-quic-on=127.0.0.1:7297 --ignore-certificate-errors-spki-list=5QveYGg8xaCnnZWvkC9Y6v9lQVmF2BCozvds6Cn6F6k= https://127.0.0.1:7297

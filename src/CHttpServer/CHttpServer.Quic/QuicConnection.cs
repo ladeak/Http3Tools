@@ -58,6 +58,8 @@ public sealed class QuicConnection
 
     internal TransportParameters ServerTransportParameter => _serverParameters;
 
+    internal byte[]? OriginalDestinationConnectionId { get; private set; }
+
     public QuicStream OpenUnidirectionalStream()
     {
         return new QuicStream(StreamType.ServerInitiatedUnidirectional, this);
@@ -77,13 +79,15 @@ public sealed class QuicConnection
     {
         initialPacket = QuicPacketHeaderParser.DecryptInitialPayload(initialPacket);
         var connection = new QuicConnection(receiveFromResult, quicPacketWriter, certificate);
+        connection.OriginalDestinationConnectionId = initialPacket.DestinationConnectionId.ToArray();
         connection.ProcessFrames(initialPacket);
         return connection;
     }
 
-    internal void ProcessBurstInitialPacket(QMemory packet)
+    internal void ProcessBurstInitialPacket(InitialPacket initialPacket)
     {
-        //TODO:  PacketOffsetBuffer
+        initialPacket = QuicPacketHeaderParser.DecryptInitialPayload(initialPacket);
+        ProcessFrames(initialPacket);
     }
 
     private static ulong DecodePacketNumber(ulong largestPacketNumber, ReadOnlySpan<byte> truncatedPacketNumber, int packetNumberLenghtInBits)
@@ -111,43 +115,55 @@ public sealed class QuicConnection
         return candidatePn;
     }
 
-    private void ProcessFrames(InitialPacket packet)
+    internal void ProcessFrames(InitialPacket packet)
     {
-        _receivingPacketNumberSpace.Initial = packet.PacketNumber;
-        _clientConnectionId = packet.SourceConnectionId.ToArray();
-        var payload = packet.Raw.Buffer.AsSpan(packet.PayloadOffset, packet.PayloadLength);
-        while (!payload.IsEmpty)
+        try
         {
-            if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong frameType, out int consumed) || frameType > 0x1e)
-                throw new InvalidOperationException("Invalid frame type");
-            payload = payload[consumed..];
-            packet.PayloadOffset += consumed;
-            switch (frameType)
+            _receivingPacketNumberSpace.Initial = packet.PacketNumber;
+            _clientConnectionId = packet.SourceConnectionId.ToArray();
+            var payload = packet.Raw.Buffer.AsSpan(packet.PayloadOffset, packet.PayloadLength);
+            while (!payload.IsEmpty)
             {
-                case 6:
-                    ProcessCryptoFrame(ref payload, packet); break;
-                case 1:
-                    ProcessPingFrame(ref payload, packet); break;
-                case 0:
-                    ProcessPaddingFrames(ref payload); break;
-                default:
-                    Debugger.Break(); break;
+                if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong frameType, out int consumed) || frameType > 0x1e)
+                    throw new InvalidOperationException("Invalid frame type");
+                payload = payload[consumed..];
+                packet.PayloadOffset += consumed;
+                switch (frameType)
+                {
+                    case 6:
+                        consumed = ProcessCryptoFrame(payload, packet); break;
+                    case 1:
+                        consumed = ProcessPingFrame(payload, packet); break;
+                    case 0:
+                        consumed = ProcessPaddingFrames(payload); break;
+                    default:
+                        consumed = 0;
+                        Debugger.Break(); break;
+                }
+                payload = payload[consumed..];
+                packet.PayloadOffset += consumed;
             }
+        }
+        catch (Exception ex)
+        {
+            throw;
         }
     }
 
-    private void ProcessPingFrame(ref Span<byte> payload, InitialPacket packet)
+    private int ProcessPingFrame(ReadOnlySpan<byte> payload, InitialPacket packet)
     {
-        CreateAckFrame(packet.PacketNumber, 0);
+        CreateAckFrame(packet.PacketNumber, _receivingPacketNumberSpace.Initial);
+        return 0;
     }
 
-    private void ProcessPaddingFrames(ref Span<byte> payload)
+    private int ProcessPaddingFrames(ReadOnlySpan<byte> payload)
     {
         var firstNonPaddingIndex = payload.IndexOfAnyExcept((byte)0);
         if (firstNonPaddingIndex < 0)
-            payload = Span<byte>.Empty;
+            return payload.Length;
         else
-            payload = payload[firstNonPaddingIndex..];
+            return firstNonPaddingIndex;
+
     }
 
     // CRYPTO Frame {
@@ -156,7 +172,7 @@ public sealed class QuicConnection
     //   Length(i),
     //  Crypto Data(..),
     // }
-    private void ProcessCryptoFrame(ref Span<byte> payload, InitialPacket clientInitialPacket)
+    private int ProcessCryptoFrame(ReadOnlySpan<byte> payload, InitialPacket clientInitialPacket)
     {
         if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong offset, out int consumedOffset))
             throw new InvalidOperationException("Invalid offset");
@@ -170,7 +186,9 @@ public sealed class QuicConnection
         _serverParameters.OriginalDestinationConnectionId = clientInitialPacket.DestinationConnectionId;
         var cryptoResult = ProcessCryptoPayload(orderedCryptoFrames.Data, orderedCryptoFrames.TotalLength);
         if (!cryptoResult.HasValue)
-            return;
+        {
+            return consumedOffset + consumedLength + (int)length;
+        }
         var cryptoResponse = cryptoResult.Value;
 
         if (cryptoResponse.ClientParameters == null || !clientInitialPacket.SourceConnectionId.Span.SequenceEqual(cryptoResponse.ClientParameters.InitialSourceConnectionId))
@@ -198,12 +216,13 @@ public sealed class QuicConnection
         _quicPacketWriter.SendHandshake(handshakePacket, cryptoResponse.HandshakeCryptoFrame, cryptoResponse.TlsTrafficSecret, _clientAddress);
         cryptoResponse.HandshakeCryptoFrame.Dispose();
 
-        payload = payload[(consumedOffset + consumedLength + (int)length)..];
-
+        return consumedOffset + consumedLength + (int)length;
     }
 
     private TlsResult? ProcessCryptoPayload(IReadOnlyCollection<QMemory> data, int length)
     {
+        if (length == 0)
+            return null;
         var protocol = new TlsServerProtocol();
         var crypto = new BcTlsCrypto(new SecureRandom());
         var tlsServer = new QuicTlsServer(crypto, _certificate, _serverParameters);
@@ -268,7 +287,7 @@ public sealed class QuicConnection
         return frame;
     }
 
-    private PooledArrayOwner CreateAckFrame(ulong packetNumber, int packetsCounts)
+    private PooledArrayOwner CreateAckFrame(ulong packetNumber, ulong firstAckRange)
     {
         // ACK Frame {
         //   Type(i) = 0x02..0x03,
@@ -289,7 +308,7 @@ public sealed class QuicConnection
         buffer = buffer[writtenCount..];
         VariableLenghtIntegerDecoder.TryWrite(buffer, 0, out writtenCount); // ACK Range Count: A variable-length integer specifying the number of ACK Range fields in the frame.
         buffer = buffer[writtenCount..];
-        VariableLenghtIntegerDecoder.TryWrite(buffer, packetsCounts, out writtenCount);
+        VariableLenghtIntegerDecoder.TryWrite(buffer, checked((int)(packetNumber - firstAckRange)), out writtenCount);
         buffer = buffer[writtenCount..];
         frame.Length = frame.Length - buffer.Length;
         return frame;

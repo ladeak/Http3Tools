@@ -81,9 +81,9 @@ public sealed class QuicListener : IDisposable
             var initialPacket = QuicPacketHeaderParser.ParseInitialHeader(packet);
 
             if (_connectionIdMap.TryGetAlternateLookup<ReadOnlySpan<byte>>(out var lookup)
-                && (lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out var connection) || lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out connection)))
+                && lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out var connection))
             {
-                connection.ProcessBurstInitialPacket(packet);
+                connection.ProcessBurstInitialPacket(initialPacket);
             }
             else
             {
@@ -91,7 +91,7 @@ public sealed class QuicListener : IDisposable
                 if (connection != null)
                 {
                     _connectionIdMap.Add(connection.ServerConnectionId, connection);
-                    _connectionIdMap.Add(connection.ServerTransportParameter.OriginalDestinationConnectionId, connection);
+                    _connectionIdMap.Add(connection.OriginalDestinationConnectionId, connection);
                 }
             }
         }
@@ -114,7 +114,7 @@ public sealed class QuicListener : IDisposable
 }
 
 internal sealed class ReadOnlyMemoryOrdinalComparer :
-            IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>,
+            IAlternateEqualityComparer<ReadOnlySpan<byte>, ReadOnlyMemory<byte>>,
             IEqualityComparer<ReadOnlyMemory<byte>>
 {
     public static readonly ReadOnlyMemoryOrdinalComparer Instance = new();
@@ -124,15 +124,15 @@ internal sealed class ReadOnlyMemoryOrdinalComparer :
 
     public int GetHashCode(ReadOnlyMemory<byte> value) => ComputeHashCode(value.Span);
 
-    byte[] IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.Create(ReadOnlySpan<byte> span) =>
+    ReadOnlyMemory<byte> IAlternateEqualityComparer<ReadOnlySpan<byte>, ReadOnlyMemory<byte>>.Create(ReadOnlySpan<byte> span) =>
         span.ToArray();
 
-    bool IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.Equals(
+    bool IAlternateEqualityComparer<ReadOnlySpan<byte>, ReadOnlyMemory<byte>>.Equals(
         ReadOnlySpan<byte> span,
-        byte[] target) =>
-        span.SequenceEqual(target);
+         ReadOnlyMemory<byte> target) =>
+        span.SequenceEqual(target.Span);
 
-    int IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>.GetHashCode(ReadOnlySpan<byte> span) =>
+    int IAlternateEqualityComparer<ReadOnlySpan<byte>, ReadOnlyMemory<byte>>.GetHashCode(ReadOnlySpan<byte> span) =>
         ComputeHashCode(span);
 
     private static int ComputeHashCode(ReadOnlySpan<byte> value)
