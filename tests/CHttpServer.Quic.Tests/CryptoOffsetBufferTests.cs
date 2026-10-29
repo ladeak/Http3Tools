@@ -100,7 +100,7 @@ public class CryptoOffsetBufferTests
     }
 
     [Fact]
-    public void InsertNegativeOffset_Throws()
+    public void InsertNegativeOffset_Ignores()
     {
         var sut = new CryptoOffsetBuffer();
 
@@ -110,6 +110,8 @@ public class CryptoOffsetBufferTests
         Assert.Single(result.Data);
         Assert.Equal(data.Length, result.Data.Single().Length);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => sut.Insert(2, new QMemory([])));
+        result = sut.Insert(2, new QMemory([]));
+        Assert.Equal(0, result.TotalLength);
+        Assert.Empty(result.Data);
     }
 }

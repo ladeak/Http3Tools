@@ -20,7 +20,7 @@ namespace CHttpServer.Quic;
 
 internal readonly struct ConnectionId(string ConnectionId, long SequenceNumber);
 
-public sealed class QuicConnection
+public sealed partial class QuicConnection
 {
     internal StreamIdCounter StreamIdCounter { get; } = new();
 
@@ -143,6 +143,17 @@ public sealed class QuicConnection
                 payload = payload[consumed..];
                 packet.PayloadOffset += consumed;
             }
+
+            ServerInitialPacket serverInitialPacket = new()
+            {
+                SourceConnectionId = _serverConnectionId,
+                DestinationConnectionId = packet.SourceConnectionId,
+                Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
+            };
+
+            var ackFrame = CreateAckFrame(packet.PacketNumber, _receivingPacketNumberSpace.Initial);
+            _quicPacketWriter.SendInitialPacket(serverInitialPacket, new(null, []), ackFrame, _clientAddress);
+
         }
         catch (Exception ex)
         {
@@ -260,15 +271,16 @@ public sealed class QuicConnection
         Debug.Assert(temp[5] == 0x02); // Server Hello
         var handshakeLength = BinaryPrimitives.ReadInt32BigEndian(tempBuffer[5..]) & 0x00FF_FFFF; // Length is 3 bytes only
 
-        var initalFrame = CreateCryptoFrame(tempBuffer[5..(handshakeLength + 9)], minLength: 1200); // MinLength required to QUIC version
-        var cryptoHandshakeFrame = CreateCryptoFrame(tempBuffer[(handshakeLength + 10)..]);
+        var clientHelloPart = tempBuffer[5..(handshakeLength + 9)];
+        var initalFrame = CreateCryptoFrame(clientHelloPart, 0);
+        var cryptoHandshakeFrame = CreateCryptoFrame(tempBuffer[(handshakeLength + 10)..], cryptoStreamOffset: clientHelloPart.Length); // Certificates, EE, etc.
         ArrayPool<byte>.Shared.Return(temp);
 
         result = (initalFrame, cryptoHandshakeFrame);
         return true;
     }
 
-    private PooledArrayOwner CreateCryptoFrame(ReadOnlySpan<byte> payload, int minLength = 0)
+    private PooledArrayOwner CreateCryptoFrame(ReadOnlySpan<byte> payload, int cryptoStreamOffset)
     {
         // CRYPTO Frame {
         //   Type(i) = 0x06,
@@ -276,14 +288,16 @@ public sealed class QuicConnection
         //   Length(i),
         //  Crypto Data(..),
         // }
-        var frameHeaderLength = 2 + VariableLenghtIntegerDecoder.GetLength(payload.Length);
-        int frameLength = int.Max(minLength, payload.Length + frameHeaderLength);
-        var frame = ArrayPoolManager.Shared.Rent(frameLength);
-        frame.Span[0] = 6;
-        frame.Span[1] = 0;
-        VariableLenghtIntegerDecoder.TryWrite(frame.Span[2..], payload.Length, out _);
-        payload.CopyTo(frame.Span[frameHeaderLength..]);
-        frame.Length = frameLength;
+        int maxFrameLength = 1 + 8 + 8 + payload.Length;
+        var frame = ArrayPoolManager.Shared.Rent(maxFrameLength);
+        var buffer = frame.Span;
+        buffer[0] = 6;
+        VariableLenghtIntegerDecoder.TryWrite(buffer[1..], cryptoStreamOffset, out var writtenCount);
+        buffer = buffer[(1 + writtenCount)..];
+        VariableLenghtIntegerDecoder.TryWrite(buffer, payload.Length, out writtenCount);
+        buffer = buffer[writtenCount..];
+        payload.CopyTo(buffer);
+        frame.Length = maxFrameLength;
         return frame;
     }
 

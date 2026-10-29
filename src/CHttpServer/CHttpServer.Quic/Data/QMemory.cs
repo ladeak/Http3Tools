@@ -1,17 +1,22 @@
-﻿namespace CHttpServer.Quic.Data;
+﻿using System.Diagnostics;
+
+namespace CHttpServer.Quic.Data;
 
 internal struct QMemory
 {
+    [DebuggerStepThrough]
     public QMemory(byte[] buffer) : this(buffer, buffer.Length)
     {
     }
 
+    [DebuggerStepThrough]
     public QMemory(byte[] buffer, int length)
     {
         Buffer = buffer;
         Length = length;
     }
 
+    [DebuggerStepThrough]
     public QMemory(byte[] buffer, int start, int length)
     {
         Buffer = buffer;
@@ -19,6 +24,7 @@ internal struct QMemory
         Length = length;
     }
 
+    [DebuggerStepThrough]
     public QMemory(QMemory data, int start, int length)
     {
         Buffer = data.Buffer;

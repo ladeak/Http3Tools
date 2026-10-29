@@ -14,3 +14,13 @@ internal ref struct InitialPacket
     public ReadOnlyMemory<byte> InitialSecret { get; set; }
     public required QMemory Raw { get; init; }
 }
+
+internal ref struct ServerInitialPacket
+{
+    public ulong PacketNumber { get; init; }
+    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
+    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
+    public int PayloadOffset { get; set; }
+    public int PayloadLength { get; set; }
+    public required PooledArrayOwner Raw { get; init; }
+}
