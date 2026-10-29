@@ -222,4 +222,108 @@ internal sealed class QuicPacketHeaderParser
 
         return initialPacket;
     }
+
+    /// <summary>
+    /// Handshake Packet {
+    ///    Header Form(1) = 1,
+    ///    Fixed Bit(1) = 1,
+    ///    Long Packet Type(2) = 2,
+    ///    Reserved Bits(2),
+    ///    Packet Number Length(2),
+    ///    Version (32),
+    ///    Destination Connection ID Length(8),
+    ///    Destination Connection ID(0..160),
+    ///    Source Connection ID Length(8),
+    ///    Source Connection ID(0..160),
+    ///    Length (i),
+    ///    Packet Number(8..32),
+    ///    Packet Payload(8..),
+    /// }
+    /// </summary>
+    /// <param name="packet"></param>
+    /// <param name="label"></param>
+    /// <returns></returns>
+    /// <exception cref="InvalidOperationException"></exception>
+    internal static ClientHandshakePacket ParseHandshakeHeader(QMemory packet, ReadOnlyMemory<byte> serverTrafficSecret)
+    {
+        // Initial packet's datagram size must be at least 1200 bytes.
+        var buffer = packet.Span;
+        uint version = BinaryPrimitives.ReadUInt32BigEndian(buffer[1..5]);
+        Debug.Assert(1 == version);
+
+        byte dcidLength = buffer[5];
+        ReadOnlyMemory<byte> dcid = ReadOnlyMemory<byte>.Empty;
+        int offset = 6;
+        if (dcidLength > 0)
+        {
+            dcid = packet.Buffer.AsMemory(offset, dcidLength);
+            offset += dcidLength;
+        }
+        byte scidLength = buffer[offset];
+        offset++;
+        ReadOnlyMemory<byte> scid = ReadOnlyMemory<byte>.Empty;
+        if (scidLength > 0)
+        {
+            scid = packet.Buffer.AsMemory(offset, scidLength);
+            offset += scidLength;
+        }
+
+        if (!VariableLenghtIntegerDecoder.TryRead(buffer[offset..], out ulong length, out var packetLengthLength))
+            throw new InvalidOperationException("Invalid length");
+
+        var headerProtectionSampleOffset = offset + packetLengthLength + 4;
+        var headerProtectionSample = buffer.Slice(headerProtectionSampleOffset, 16);
+
+        Span<byte> mask = stackalloc byte[16];
+        QuicProtection.GenerateAesHpMask(serverTrafficSecret.Span, headerProtectionSample, mask);
+
+        var unmaskedmaskHeader = mask[0] ^ buffer[0];
+
+        // Write the unmasked value back
+        buffer[0] = (byte)((buffer[0] & 0xF0) | (unmaskedmaskHeader & 0x0F));
+
+        //int reservedBits = (unmaskedmaskHeader & 0b000_1100) >> 2;
+        int packetNumberLength = (unmaskedmaskHeader & 0b000_0011) + 1;
+
+        // Packet number decoding: 1-4 bytes.
+        for (int i = 0; i < packetNumberLength; i++)
+            buffer[offset + packetLengthLength + i] = (byte)(buffer[offset + packetLengthLength + i] ^ mask[i + 1]);
+        ReadOnlySpan<byte> packetNumber = buffer.Slice(offset + packetLengthLength, packetNumberLength);
+
+        int packetPayloadStart = offset + packetLengthLength + packetNumberLength;
+        int packetPayloadLength = checked((int)length) - packetNumberLength - 16;
+        return new ClientHandshakePacket()
+        {
+            DestinationConnectionId = dcid,
+            SourceConnectionId = scid,
+            PacketNumberRaw = packetNumber,
+            PayloadOffset = packetPayloadStart,
+            PayloadLength = packetPayloadLength,
+            Raw = packet,
+            PacketNumberLength = packetNumberLength,
+            InitialSecret = serverTrafficSecret
+        };
+    }
+
+    internal static ClientHandshakePacket DecryptHandshakePayload(ClientHandshakePacket packet)
+    {
+        // Packet protecion
+        Span<byte> packetKey = stackalloc byte[16];
+        Span<byte> ivPacketProtection = stackalloc byte[12];
+        QuicProtection.GetPacketProtectionIV(packet.InitialSecret.Span, packetKey, ivPacketProtection);
+
+        // XOR last bytes of IV with packet number
+        Span<byte> nonce = ivPacketProtection;
+        for (int i = 0; i < packet.PacketNumberLength; i++)
+            nonce[12 -packet.PacketNumberLength + i] ^= packet.PacketNumberRaw[i];
+
+        int packetPayloadStart = packet.PayloadOffset;
+        int packetPayloadLength = packet.PayloadLength;
+        Span<byte> packetPayload = packet.Raw.Span.Slice(packetPayloadStart, packetPayloadLength);
+        Span<byte> tag = packet.Raw.Span.Slice(packetPayloadStart + packetPayloadLength, 16);
+        using var aesgcm = new AesGcm(packetKey, 16);
+        aesgcm.Decrypt(nonce, packetPayload, tag, packetPayload, associatedData: packet.Raw.Span[0..packet.PayloadOffset]);
+
+        return packet;
+    }
 }

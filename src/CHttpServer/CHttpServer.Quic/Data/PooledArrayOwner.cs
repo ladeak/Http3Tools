@@ -6,10 +6,12 @@ internal sealed class PooledArrayOwner : IDisposable
 {
     private bool _disposed = false;
 
+    [DebuggerStepThrough]
     public PooledArrayOwner(ArrayPoolManager? source, byte[] buffer) : this(source, buffer, buffer.Length)
     {
     }
 
+    [DebuggerStepThrough]
     public PooledArrayOwner(ArrayPoolManager? source, byte[] buffer, int length)
     {
         Source = source;

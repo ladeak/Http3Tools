@@ -16,7 +16,7 @@ public class IntegrationTests
     public async Task InitializePacket()
     {
         CancellationTokenSource stop = new();
-        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 5701), Backlog = 10 });
+        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 5701), Backlog = 100 });
         var listening = Task.Run(() => quicServer.ListenAsync(stop.Token));
         await Task.Delay(1000);
         var clientConnection = await System.Net.Quic.QuicConnection.ConnectAsync(new QuicClientConnectionOptions()
@@ -56,7 +56,7 @@ public class IntegrationTests
         Socket clientSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         clientSocket.Bind(new IPEndPoint(IPAddress.Any, 7298));
         var received = new byte[QuicListener.MaxUpdMessageSize];
-        await clientSocket.SendToAsync(_sampleInput, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, 7297));
+        await clientSocket.SendToAsync(InitializationTests.SampleInput, SocketFlags.None, new IPEndPoint(IPAddress.Loopback, 7297));
 
         var message1Length = await clientSocket.ReceiveAsync(received, SocketFlags.None);
         Assert.Equal(12, received.AsSpan(0, message1Length)[0] >> 4); // Initial packet

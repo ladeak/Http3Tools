@@ -124,8 +124,9 @@ internal sealed class QuicPacketWriter
         buffer[0] = 0;
         buffer = buffer[1..];
 
-        // Length
-        var length = packetNumberLength + cryptoFrame.Length + ackFrame.Length + 16; // 16 is the tag length after encoding.
+        // Length: 1200 bytes required for initial frame.
+        var allFramesLength = int.Max(cryptoFrame.Length + ackFrame.Length, 1200);
+        var length = packetNumberLength + allFramesLength + 16; // 16 is the tag length after encoding.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, buffer.Length);
         VariableLenghtIntegerDecoder.TryWrite(buffer, length, out writtenCount);
         buffer = buffer[writtenCount..];
@@ -156,13 +157,13 @@ internal sealed class QuicPacketWriter
         // Associated data is the unencrypted long header
         cryptoFrame.Span.CopyTo(buffer);
         ackFrame.Span.CopyTo(buffer.Slice(cryptoFrame.Span.Length));
-        Span<byte> packetPayload = buffer.Slice(0, cryptoFrame.Length + ackFrame.Length);
+        Span<byte> packetPayload = buffer.Slice(0, allFramesLength);
         using var aesgcm = new AesGcm(packetKey, tagSizeInBytes: 16);
         aesgcm.Encrypt(nonce, packetPayload,
-            buffer[..(cryptoFrame.Length + ackFrame.Length)],
-            tag: buffer.Slice(cryptoFrame.Length + ackFrame.Length, 16),
+            packetPayload,
+            tag: buffer.Slice(allFramesLength, 16),
             associatedData: destination[..(destination.Length - buffer.Length)]);
-        buffer = buffer[(cryptoFrame.Length + ackFrame.Length + 16)..]; // Tag size is 16 bytes.
+        buffer = buffer[(allFramesLength + 16)..]; // Tag size is 16 bytes.
 
         // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];
@@ -199,7 +200,7 @@ internal sealed class QuicPacketWriter
     /// <param name="serverHandshakePacket"></param>
     /// <param name="cryptoFrame"></param>
     /// <returns>The length of the serialized packet.</returns>
-    private static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame, ReadOnlySpan<byte> serverTrafficSecret)
+    internal static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame, ReadOnlySpan<byte> serverTrafficSecret)
     {
         // Max Longer header size 59 
         var destination = serverHandshakePacket.Raw.Span;
