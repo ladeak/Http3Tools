@@ -134,7 +134,7 @@ internal sealed class QuicPacketWriter
 
         // Prepare server initial secret
         Span<byte> serverInitialSecret = stackalloc byte[32];
-        QuicProtection.CalculateHeaderProtectionMask(initialPacket.DestinationConnectionId.Span, label, serverInitialSecret);
+        QuicProtection.CalculateHeaderProtectionMask(initialPacket.OriginalDestinationConnectionId.Span, label, serverInitialSecret);
 
         // Packet protecion keys
         Span<byte> packetKey = stackalloc byte[16];
@@ -158,6 +158,9 @@ internal sealed class QuicPacketWriter
         cryptoFrame.Span.CopyTo(buffer);
         ackFrame.Span.CopyTo(buffer.Slice(cryptoFrame.Span.Length));
         Span<byte> packetPayload = buffer.Slice(0, allFramesLength);
+        if (cryptoFrame.Length + ackFrame.Length < 1200)
+            packetPayload[(cryptoFrame.Length + ackFrame.Length)..].Clear();
+
         using var aesgcm = new AesGcm(packetKey, tagSizeInBytes: 16);
         aesgcm.Encrypt(nonce, packetPayload,
             packetPayload,
@@ -198,14 +201,14 @@ internal sealed class QuicPacketWriter
     /// }
     /// </summary>
     /// <param name="serverHandshakePacket"></param>
-    /// <param name="cryptoFrame"></param>
+    /// <param name="frame"></param>
     /// <returns>The length of the serialized packet.</returns>
-    internal static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner cryptoFrame, ReadOnlySpan<byte> serverTrafficSecret)
+    internal static int SerializeHandshakePacket(ServerHandshakePacket serverHandshakePacket, PooledArrayOwner frame, ReadOnlySpan<byte> serverTrafficSecret)
     {
         // Max Longer header size 59 
         var destination = serverHandshakePacket.Raw.Span;
         var buffer = destination;
-        Debug.Assert(buffer.Length > 59 + cryptoFrame.Length);
+        Debug.Assert(buffer.Length > 59 + frame.Length);
 
         // PacketNumberLength is always 1, hence one less value.
         var packetNumber = serverHandshakePacket.PacketNumber;
@@ -233,7 +236,7 @@ internal sealed class QuicPacketWriter
         buffer = buffer[serverHandshakePacket.SourceConnectionId.Length..];
 
         // Length
-        var length = packetNumberLength + cryptoFrame.Length + 16; // 16 is the tag length after encoding.
+        var length = packetNumberLength + frame.Length + 16; // 16 is the tag length after encoding.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, buffer.Length);
         VariableLenghtIntegerDecoder.TryWrite(buffer, length, out writtenCount);
         buffer = buffer[writtenCount..];
@@ -258,14 +261,14 @@ internal sealed class QuicPacketWriter
         // Encrypt payload (in-place)
         // Tag is written at the end of the encrypted data. Length of the encrypted data is the same as the input.
         // Associated data is the unencrypted long header
-        cryptoFrame.Span.CopyTo(buffer);
-        Span<byte> packetPayload = buffer.Slice(0, cryptoFrame.Length);
+        frame.Span.CopyTo(buffer);
+        Span<byte> packetPayload = buffer.Slice(0, frame.Length);
         using var aesgcm = new AesGcm(packetKey, tagSizeInBytes: 16);
         aesgcm.Encrypt(nonce, packetPayload,
-            buffer[..(cryptoFrame.Length)],
-            tag: buffer.Slice(cryptoFrame.Length, 16),
+            buffer[..(frame.Length)],
+            tag: buffer.Slice(frame.Length, 16),
             associatedData: destination[..(destination.Length - buffer.Length)]);
-        buffer = buffer[(cryptoFrame.Length + 16)..]; // Tag size is 16 bytes.
+        buffer = buffer[(frame.Length + 16)..]; // Tag size is 16 bytes.
 
         // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];

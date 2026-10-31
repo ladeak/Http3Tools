@@ -50,7 +50,8 @@ public class InitializationTests
             DestinationConnectionId = new byte[] { 1, 2, 3 },
             PacketNumber = 1,
             Raw = new(null, new byte[QuicListener.MaxUpdMessageSize]),
-            SourceConnectionId = new byte[] { 4, 5, 6 }
+            SourceConnectionId = new byte[] { 4, 5, 6 },
+            OriginalDestinationConnectionId = new byte[] { 1, 2, 3 },
         };
 
         // Act: serialize and then parse.
@@ -86,6 +87,7 @@ public class InitializationTests
             DestinationConnectionId = new byte[] { 0x23, 0x34, 0xc4, 0x50, 0x6e, 0x71, 0x57, 0x88 },
             SourceConnectionId = new byte[] { 0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08 },
             PacketNumber = 0x02,
+            OriginalDestinationConnectionId = new byte[] { 0x23, 0x34, 0xc4, 0x50, 0x6e, 0x71, 0x57, 0x88 },
         };
         ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
         var length = QuicPacketWriter.SerializeInitialPacket(packet, new PooledArrayOwner(null, cryptoFrame), new PooledArrayOwner(null, new byte[912]), clientInLabel);

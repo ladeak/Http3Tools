@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using CHttpServer.Quic.Crypto;
 using CHttpServer.Quic.Data;
 using CHttpServer.Quic.Packets;
@@ -19,6 +20,13 @@ using TlsResult = (CHttpServer.Quic.Data.PooledArrayOwner InitialCryptoFrame,
 namespace CHttpServer.Quic;
 
 internal readonly struct ConnectionId(string ConnectionId, long SequenceNumber);
+
+internal enum ConnectionEstablishmentStatus
+{
+    Initial,
+    Handshake,
+    AppicationData
+}
 
 public sealed partial class QuicConnection
 {
@@ -35,6 +43,8 @@ public sealed partial class QuicConnection
     private readonly QuicPacketWriter _quicPacketWriter;
     private readonly X509Certificate2 _certificate;
     private readonly CryptoOffsetBuffer _cryptoOffsetBuffer;
+    private ConnectionEstablishmentStatus _connectionEstablishmentStatus;
+    private byte[] _tlsTrafficSecret = []; // handshake result
 
     public byte[] ServerConnectionId => _serverConnectionId;
 
@@ -52,6 +62,7 @@ public sealed partial class QuicConnection
         _quicPacketWriter = quicPacketWriter;
         _certificate = certificate;
         _cryptoOffsetBuffer = new();
+        _connectionEstablishmentStatus = ConnectionEstablishmentStatus.Initial;
     }
 
     internal TransportParameters? ClientTransportParameter => _clientParameters;
@@ -136,6 +147,8 @@ public sealed partial class QuicConnection
                         consumed = ProcessPingFrame(payload, packet); break;
                     case 0:
                         consumed = ProcessPaddingFrames(payload); break;
+                    case 28:
+                        consumed = ProcessConnectionCloseFrame(payload, packet); break;
                     default:
                         consumed = 0;
                         Debugger.Break(); break;
@@ -144,21 +157,55 @@ public sealed partial class QuicConnection
                 packet.PayloadOffset += consumed;
             }
 
-            ServerInitialPacket serverInitialPacket = new()
-            {
-                SourceConnectionId = _serverConnectionId,
-                DestinationConnectionId = packet.SourceConnectionId,
-                Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
-            };
-
-            var ackFrame = CreateAckFrame(packet.PacketNumber, _receivingPacketNumberSpace.Initial);
-            _quicPacketWriter.SendInitialPacket(serverInitialPacket, new(null, []), ackFrame, _clientAddress);
+            SendAck(packet.SourceConnectionId, packet.PacketNumber);
 
         }
         catch (Exception ex)
         {
             throw;
         }
+    }
+
+    private void SendAck(ReadOnlyMemory<byte> scid, ulong packetNumber)
+    {
+        //if (_connectionEstablishmentStatus == ConnectionEstablishmentStatus.Handshake)
+        //{
+        //    ServerHandshakePacket serverPacket = new()
+        //    {
+        //        SourceConnectionId = _serverConnectionId,
+        //        DestinationConnectionId = scid,
+        //        Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
+        //    };
+        //    var ackFrame = CreateAckFrame(packetNumber, _receivingPacketNumberSpace.Initial);
+        //    _quicPacketWriter.SendHandshake(serverPacket, ackFrame, _tlsTrafficSecret, _clientAddress);
+        //}
+        //else if (_connectionEstablishmentStatus == ConnectionEstablishmentStatus.Initial)
+        //{
+        ServerInitialPacket serverInitialPacket = new()
+        {
+            SourceConnectionId = _serverConnectionId,
+            DestinationConnectionId = scid,
+            Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
+            OriginalDestinationConnectionId = OriginalDestinationConnectionId,
+        };
+        var ackFrame = CreateAckFrame(packetNumber, _receivingPacketNumberSpace.Initial);
+        _quicPacketWriter.SendInitialPacket(serverInitialPacket, new(null, []), ackFrame, _clientAddress);
+        //}
+    }
+
+    private int ProcessConnectionCloseFrame(Span<byte> payload, InitialPacket packet)
+    {
+        if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong errorCode, out int consumed))
+            throw new InvalidOperationException("Invalid error code");
+
+        if (!VariableLenghtIntegerDecoder.TryRead(payload[consumed..], out ulong frameType, out var consumedBytes))
+            throw new InvalidOperationException("Invalid frame type");
+        consumed += consumedBytes;
+        if (!VariableLenghtIntegerDecoder.TryRead(payload[consumed..], out ulong messageLength, out consumedBytes))
+            throw new InvalidOperationException("Invalid message length");
+        consumed += consumedBytes;
+        var reason = messageLength > 0 ? Encoding.UTF8.GetString(payload.Slice(consumed, (int)messageLength)) : string.Empty;
+        throw new QuicException((ErrorType)errorCode, reason);
     }
 
     private int ProcessPingFrame(ReadOnlySpan<byte> payload, InitialPacket packet)
@@ -200,6 +247,7 @@ public sealed partial class QuicConnection
         {
             return consumedOffset + consumedLength + (int)length;
         }
+        _tlsTrafficSecret = cryptoResult.Value.TlsTrafficSecret;
         var cryptoResponse = cryptoResult.Value;
 
         if (cryptoResponse.ClientParameters == null || !clientInitialPacket.SourceConnectionId.Span.SequenceEqual(cryptoResponse.ClientParameters.InitialSourceConnectionId))
@@ -211,6 +259,7 @@ public sealed partial class QuicConnection
             SourceConnectionId = _serverConnectionId,
             DestinationConnectionId = clientInitialPacket.SourceConnectionId,
             Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
+            OriginalDestinationConnectionId = OriginalDestinationConnectionId,
         };
 
         var ackFrame = CreateAckFrame(clientInitialPacket.PacketNumber, 0);
@@ -226,7 +275,7 @@ public sealed partial class QuicConnection
 
         _quicPacketWriter.SendHandshake(handshakePacket, cryptoResponse.HandshakeCryptoFrame, cryptoResponse.TlsTrafficSecret, _clientAddress);
         cryptoResponse.HandshakeCryptoFrame.Dispose();
-
+        _connectionEstablishmentStatus = ConnectionEstablishmentStatus.Handshake;
         return consumedOffset + consumedLength + (int)length;
     }
 
@@ -253,7 +302,7 @@ public sealed partial class QuicConnection
             return null;
         var clientTransportParameters = tlsServer.ClientTransportParameters;
         var tlsTrafficSecret = tlsServer.Context?.SecurityParameters.TrafficSecretServer.Extract() ?? [];
-        return (frames.Value.InitialFrame, frames.Value.HandshakeFrame, clientTransportParameters!, tlsTrafficSecret);
+        return (frames.Value.InitialFrame, frames.Value.HandshakeFrame, clientTransportParameters, tlsTrafficSecret);
     }
 
     private bool TryReadTlsCryptoFrames(TlsServerProtocol protocol,
@@ -297,7 +346,8 @@ public sealed partial class QuicConnection
         VariableLenghtIntegerDecoder.TryWrite(buffer, payload.Length, out writtenCount);
         buffer = buffer[writtenCount..];
         payload.CopyTo(buffer);
-        frame.Length = maxFrameLength;
+        buffer = buffer[payload.Length..];
+        frame.Length = frame.Span.Length - buffer.Length;
         return frame;
     }
 

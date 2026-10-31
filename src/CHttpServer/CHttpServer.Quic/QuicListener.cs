@@ -95,6 +95,10 @@ public sealed class QuicListener : IDisposable
                 }
             }
         }
+        else if (packetType == 1) // Handshake Packet
+        {
+            throw new NotImplementedException();
+        }
         else
             Debugger.Break();
         // else start on a separate thread?
