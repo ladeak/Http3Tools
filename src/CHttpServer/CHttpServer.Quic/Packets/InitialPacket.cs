@@ -18,9 +18,10 @@ internal ref struct InitialPacket
 internal ref struct ServerInitialPacket
 {
     public ulong PacketNumber { get; init; }
-    public ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
-    public ReadOnlyMemory<byte> SourceConnectionId { get; init; }
-    public int PayloadOffset { get; set; }
-    public int PayloadLength { get; set; }
+    public required ReadOnlyMemory<byte> DestinationConnectionId { get; init; }
+    public required ReadOnlyMemory<byte> SourceConnectionId { get; init; }
+    public required ReadOnlyMemory<byte> OriginalDestinationConnectionId { get; init; }
+    public int PayloadOffset { get; init; }
+    public int PayloadLength { get; init; }
     public required PooledArrayOwner Raw { get; init; }
 }

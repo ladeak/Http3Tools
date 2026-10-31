@@ -89,7 +89,7 @@ internal sealed class QuicPacketHeaderParser
             buffer[offset + packetLengthLength + i] = (byte)(buffer[offset + packetLengthLength + i] ^ mask[i + 1]);
         ReadOnlySpan<byte> packetNumber = buffer.Slice(offset + packetLengthLength, packetNumberLength);
 
-        // Packet protecion
+        // Packet protection
         Span<byte> packetKey = stackalloc byte[16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
         QuicProtection.GetPacketProtectionIV(clientInitialSecret, packetKey, ivPacketProtection);
