@@ -1,6 +1,10 @@
 ﻿using System.Buffers;
 
+#if CHttpQUIC
+namespace CHttpServer.Quic;
+#else
 namespace CHttpExecutor;
+#endif
 
 public sealed class PooledArrayBufferWriter<T> : IBufferWriter<T>, IDisposable
 {

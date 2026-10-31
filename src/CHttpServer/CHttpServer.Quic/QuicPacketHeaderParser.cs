@@ -123,13 +123,28 @@ internal sealed class QuicPacketHeaderParser
         return BinaryPrimitives.ReadUInt32BigEndian(buffer);
     }
 
+    internal static ReadOnlySpan<byte> ParseDestinationConnectionId(QMemory packet)
+    {
+        var buffer = packet.Span;
+        int destinationConnectionIdLength = buffer[5];
+        return packet.Buffer.AsSpan(6, destinationConnectionIdLength);
+    }
+
     internal static InitialPacket ParseInitialHeader(QMemory packet)
     {
         ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
-        return ParseInitialHeader(packet, clientInLabel);
+        return ParseInitialHeader(packet, clientInLabel, ReadOnlySpan<byte>.Empty);
     }
 
-    internal static InitialPacket ParseInitialHeader(QMemory packet, ReadOnlySpan<byte> label)
+    internal static InitialPacket ParseClientInitialHeader(QMemory packet, ReadOnlySpan<byte> initialDestinationConnectionId)
+    {
+        ReadOnlySpan<byte> clientInLabel = [0x00, 0x20, 0x0f, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x63, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x20, 0x69, 0x6e, 0x00];
+        return ParseInitialHeader(packet, clientInLabel, initialDestinationConnectionId);
+    }
+
+    internal static InitialPacket ParseInitialHeader(QMemory packet, ReadOnlySpan<byte> label) => ParseInitialHeader(packet, label, ReadOnlySpan<byte>.Empty);
+
+    internal static InitialPacket ParseInitialHeader(QMemory packet, ReadOnlySpan<byte> label, ReadOnlySpan<byte> initialDestinationConnectionId)
     {
         // Initial packet's datagram size must be at least 1200 bytes.
         var buffer = packet.Span;
@@ -170,7 +185,8 @@ internal sealed class QuicPacketHeaderParser
 
         Span<byte> clientInitialSecret = stackalloc byte[32];
         Span<byte> mask = stackalloc byte[16];
-        QuicProtection.CalculateHeaderProtectionMask(dcid.Span, label, clientInitialSecret);
+        var initialKeyDcid = initialDestinationConnectionId.IsEmpty ? dcid.Span : initialDestinationConnectionId;
+        QuicProtection.CalculateHeaderProtectionMask(initialKeyDcid, label, clientInitialSecret);
         QuicProtection.GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
 
         var unmaskedmaskHeader = mask[0] ^ buffer[0];
