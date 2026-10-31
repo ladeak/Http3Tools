@@ -7,9 +7,6 @@
     <Project Path="tests/CHttpServer.Quic.Tests/CHttpServer.Quic.Tests.csproj" Id="b1508a70-d918-4638-9e3a-25007c15c9ea" />
     <Project Path="tests/CHttpServer.Tests/CHttpServer.Tests.csproj" />
   </Folder>
-  <Folder Name="/Server/BC/">
-    <Project Path="bc/crypto/src/BouncyCastle.Crypto.csproj" />
-  </Folder>
   <Project Path="src/CHttp.Api/CHttp.Api.csproj" />
   <Project Path="src/CHttp/CHttp.csproj" />
   <Project Path="src/CHttpExecutor/CHttpExecutor.csproj" />
