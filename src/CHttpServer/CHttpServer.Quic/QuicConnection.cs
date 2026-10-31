@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using CHttpServer.Quic.Crypto;
@@ -358,7 +359,7 @@ public sealed partial class QuicConnection : IDisposable
         if (output.Initial.Length == 0 && output.Handshake.Length == 0)
             return null;
         if (output.Application.Length != 0)
-            throw new InvalidOperationException("Application-level TLS messages cannot be emitted in response to a ClientHello.");
+            throw new InvalidOperationException("Application level TLS messages cannot be emitted in response to a ClientHello.");
 
         if (output.Handshake.Length != 0 && _tlsServerProtocol.ServerHandshakeTrafficSecret.Length == 0)
             throw new InvalidOperationException("The TLS server did not provide its handshake traffic secret.");
