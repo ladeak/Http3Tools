@@ -8,15 +8,23 @@
     <LangVersion>preview</LangVersion>
     <EnablePreviewFeatures>true</EnablePreviewFeatures>
     <NoWarn>1701;1702;SYSLIB5007;</NoWarn>
+    <DefineConstants>CHttpQUIC</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\CHttpExecutor\PooledArrayBufferWriter.cs" Link="PooledArrayBufferWriter.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="CHttpServer.Quic.Tests" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.0-rc.2.26504.105" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\bc\crypto\src\BouncyCastle.Crypto.csproj" />
   </ItemGroup>
 
 </Project>

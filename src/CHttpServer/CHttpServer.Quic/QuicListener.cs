@@ -1,9 +1,7 @@
 ﻿using System.Buffers.Binary;
 using System.Diagnostics;
-using System.IO.Hashing;
 using System.Net;
 using System.Net.Sockets;
-using System.Numerics;
 using System.Security.Cryptography.X509Certificates;
 using CHttpServer.Quic.Data;
 
@@ -65,11 +63,18 @@ public sealed class QuicListener : IDisposable
 
     private void ParseHeader(QMemory packet, SocketReceiveFromResult receiveFromResult)
     {
-        var longHeaderForm = (packet.Span[0] & 0b1000_0000) != 0;
-        if (longHeaderForm)
-            ParseLongHeader(packet, receiveFromResult);
-        else
-            Debugger.Break();
+        try
+        {
+            var longHeaderForm = (packet.Span[0] & 0b1000_0000) != 0;
+            if (longHeaderForm)
+                ParseLongHeader(packet, receiveFromResult);
+            else
+                Debugger.Break(); // Short header, 1-RTT packets
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
     }
 
     private void ParseLongHeader(QMemory packet, SocketReceiveFromResult receiveFromResult)
@@ -78,15 +83,18 @@ public sealed class QuicListener : IDisposable
         int packetType = (packet.Span[0] & 0b011_0000) >> 4;
         if (packetType == 0) // Initial Packet
         {
-            var initialPacket = QuicPacketHeaderParser.ParseInitialHeader(packet);
+            var destinationConnectionId = QuicPacketHeaderParser.ParseDestinationConnectionId(packet);
 
             if (_connectionIdMap.TryGetAlternateLookup<ReadOnlySpan<byte>>(out var lookup)
-                && lookup.TryGetValue(initialPacket.DestinationConnectionId.Span, out var connection))
+                && lookup.TryGetValue(destinationConnectionId, out var connection))
             {
+                var originalDestinationConnectionId = connection.OriginalDestinationConnectionId;
+                var initialPacket = QuicPacketHeaderParser.ParseClientInitialHeader(packet, originalDestinationConnectionId);
                 connection.ProcessBurstInitialPacket(initialPacket);
             }
             else
             {
+                var initialPacket = QuicPacketHeaderParser.ParseInitialHeader(packet);
                 connection = QuicConnection.CreateFromInitialPacket(initialPacket, receiveFromResult, _quicPacketWriter, _certificate);
                 if (connection != null)
                 {
@@ -95,13 +103,19 @@ public sealed class QuicListener : IDisposable
                 }
             }
         }
-        else if (packetType == 1) // Handshake Packet
+        else if (packetType == 2) // Handshake Packet
         {
-            throw new NotImplementedException();
+            var destinationConnectionId = QuicPacketHeaderParser.ParseDestinationConnectionId(packet);
+            if (!_connectionIdMap.TryGetAlternateLookup<ReadOnlySpan<byte>>(out var lookup)
+                || !lookup.TryGetValue(destinationConnectionId, out var connection))
+                return;
+
+            connection.ProcessHandshakePacket(packet);
         }
-        else
-            Debugger.Break();
-        // else start on a separate thread?
+        else if (packetType == 1) // 0-RTT packet
+        {
+            throw new NotSupportedException();
+        }
     }
 
     public void Heartbeat(object? state)
