@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto;
 using Org.BouncyCastle.Tls.Crypto.Impl;
@@ -82,7 +83,7 @@ internal sealed class QuicTlsServerProtocol : TlsServerProtocol, IDisposable
     private static byte[] CopySecret(TlsSecret secret)
     {
         if (secret is AbstractTlsSecret abstractSecret)
-            return abstractSecret.CopyData();
+            return ReadValue(abstractSecret).ToArray();
         return [];
     }
 
@@ -92,4 +93,19 @@ internal sealed class QuicTlsServerProtocol : TlsServerProtocol, IDisposable
         _handshakeData.Dispose();
         _applicationHandshakeData.Dispose();
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_data")]
+    public static extern ref byte[] ReadValue(AbstractTlsSecret secret);
+
+    internal void OfferHandshakeInput(byte[] buffer, int startIndex, int length)
+    {
+        TlsServerProtocolAccessor.ProcessRecord(this, ContentType.handshake, buffer, startIndex, length);
+    }
+}
+
+internal static class TlsServerProtocolAccessor
+{
+    // Bind to the private instance method "ComputeSecret"
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ProcessRecord")]
+    public static extern void ProcessRecord(TlsProtocol instance, short protocol, byte[] buf, int off, int len);
 }
