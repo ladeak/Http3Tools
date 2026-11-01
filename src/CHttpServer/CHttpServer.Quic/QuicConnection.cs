@@ -124,7 +124,7 @@ public sealed partial class QuicConnection : IDisposable
                     case 0:
                         consumed = ProcessPaddingFrames(payload); break;
                     case 28:
-                        consumed = ProcessConnectionCloseFrame(payload, packet); break;
+                        consumed = ProcessConnectionCloseFrame(payload); break;
                     default:
                         consumed = 0;
                         Debugger.Break(); break;
@@ -168,7 +168,7 @@ public sealed partial class QuicConnection : IDisposable
                     case 0:
                         consumed = ProcessPaddingFrames(payload); break;
                     case 28:
-                        consumed = ProcessConnectionCloseFrame(payload, packet); break;
+                        consumed = ProcessConnectionCloseFrame(payload); break;
                     default:
                         consumed = 0;
                         Debugger.Break(); break;
@@ -211,13 +211,14 @@ public sealed partial class QuicConnection : IDisposable
         {
             SourceConnectionId = _serverConnectionId,
             DestinationConnectionId = scid,
+            Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
             OriginalDestinationConnectionId = OriginalDestinationConnectionId,
         };
         var ackFrame = CreateAckFrame(packetNumber, _receivingPacketNumberSpace.Initial);
         _quicPacketWriter.SendInitialPacket(serverInitialPacket, new(null, []), ackFrame, _clientAddress);
     }
 
-    private int ProcessConnectionCloseFrame(Span<byte> payload, InitialPacket packet)
+    private int ProcessConnectionCloseFrame(Span<byte> payload)
     {
         if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong errorCode, out int consumed))
             throw new InvalidOperationException("Invalid error code");
