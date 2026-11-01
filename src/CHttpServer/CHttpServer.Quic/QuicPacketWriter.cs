@@ -1,6 +1,7 @@
 ﻿using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -170,7 +171,7 @@ internal sealed class QuicPacketWriter
 
         // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];
-        QuicProtection.GenerateAesHpMask(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
+        QuicProtection.GenerateHpMask<TlsAes128GcmSha256>(serverInitialSecret, headerProtectionSampleBase[4..20], mask);
 
         // Protect the packet number and the packet number length.
         destination[0] ^= (byte)(mask[0] & 0x0F);
@@ -242,7 +243,6 @@ internal sealed class QuicPacketWriter
         buffer = buffer[writtenCount..];
         Span<byte> headerProtectionSampleBase = buffer; // After the length, offset 4 is added later.
 
-        // Packet protecion keys
         Span<byte> packetKey = stackalloc byte[16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
         QuicProtection.GetPacketProtectionIV(serverTrafficSecret, packetKey, ivPacketProtection);
@@ -270,9 +270,8 @@ internal sealed class QuicPacketWriter
             associatedData: destination[..(destination.Length - buffer.Length)]);
         buffer = buffer[(frame.Length + 16)..]; // Tag size is 16 bytes.
 
-        // Apply Header Protection
         Span<byte> mask = stackalloc byte[16];
-        QuicProtection.GenerateAesHpMask(serverTrafficSecret, headerProtectionSampleBase[4..20], mask);
+        QuicProtection.GenerateHpMask<TlsAes128GcmSha256>(serverTrafficSecret, headerProtectionSampleBase[4..20], mask);
 
         // Protect the packet number and the packet number length.
         destination[0] ^= (byte)(mask[0] & 0x0F);

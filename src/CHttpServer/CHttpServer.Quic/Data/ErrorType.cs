@@ -2,6 +2,6 @@
 
 public enum ErrorType
 {
-    TransportParameterError,
-
+    FrameEncodingError = 7,
+    TransportParameterError = 8,
 }
