@@ -12,6 +12,24 @@ public sealed class QuicListenerSettings
     public required IPEndPoint Endpoint { get; set; }
     public int Backlog { get; set; }
     public X509Certificate2 Certificate { get; set; } = X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable);
+    public byte[] ApplicationProtocol { get; set; } = [];
+
+    internal QuicConnectionSettings AsConnectionSettings()
+    {
+        return new QuicConnectionSettings()
+        {
+            Backlog = Backlog,
+            Certificate = Certificate,
+            ApplicationProtocol = [.. ApplicationProtocol]
+        };
+    }
+}
+
+public sealed class QuicConnectionSettings
+{
+    public int Backlog { get; set; }
+    public required X509Certificate2 Certificate { get; set; } = X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable);
+    public byte[] ApplicationProtocol { get; set; } = [];
 }
 
 public sealed class QuicListener : IDisposable
@@ -22,16 +40,18 @@ public sealed class QuicListener : IDisposable
     private readonly Timer _timer;
     private readonly CancellationTokenSource _cts = new();
     private readonly QuicPacketWriter _quicPacketWriter;
-    private readonly X509Certificate2 _certificate;
+    private readonly QuicListenerSettings _settings;
 
     internal QuicListener(QuicListenerSettings settings)
     {
-        _socket = new(AddressFamily.InterNetwork | AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp);
-        _socket.DualMode = true;
+        _socket = new(AddressFamily.InterNetwork | AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp)
+        {
+            DualMode = true
+        };
         _socket.Bind(settings.Endpoint);
         _timer = new(Heartbeat, null, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         _quicPacketWriter = new QuicPacketWriter(_socket);
-        _certificate = settings.Certificate;
+        _settings = settings;
     }
 
     public async Task ListenAsync(CancellationToken token)
@@ -95,7 +115,7 @@ public sealed class QuicListener : IDisposable
             else
             {
                 var initialPacket = QuicPacketHeaderParser.ParseInitialHeader(packet);
-                connection = QuicConnection.CreateFromInitialPacket(initialPacket, receiveFromResult, _quicPacketWriter, _certificate);
+                connection = QuicConnection.CreateFromInitialPacket(initialPacket, receiveFromResult, _quicPacketWriter, _settings.AsConnectionSettings());
                 if (connection != null)
                 {
                     _connectionIdMap.Add(connection.ServerConnectionId, connection);
@@ -109,8 +129,8 @@ public sealed class QuicListener : IDisposable
             if (!_connectionIdMap.TryGetAlternateLookup<ReadOnlySpan<byte>>(out var lookup)
                 || !lookup.TryGetValue(destinationConnectionId, out var connection))
                 return;
-
-            connection.ProcessHandshakePacket(packet);
+            var handshakePacket = QuicPacketHeaderParser.ParseHandshakeHeader(packet, connection.ClientEncryptionKeys.HandshakeTrafficSecret, connection.ClientEncryptionKeys.CipherSuite);
+            connection.ProcessHandshakePacket(handshakePacket);
         }
         else if (packetType == 1) // 0-RTT packet
         {

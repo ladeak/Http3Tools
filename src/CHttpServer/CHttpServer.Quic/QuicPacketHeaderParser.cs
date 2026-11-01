@@ -1,5 +1,7 @@
 ﻿using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Net.Security;
+using System.Reflection.Emit;
 using System.Security.Cryptography;
 using CHttpServer.Quic.Data;
 using CHttpServer.Quic.Packets;
@@ -74,7 +76,7 @@ internal sealed class QuicPacketHeaderParser
         Span<byte> clientInitialSecret = stackalloc byte[32];
         Span<byte> mask = stackalloc byte[16];
         QuicProtection.CalculateHeaderProtectionMask(dcid.Span, label, clientInitialSecret);
-        QuicProtection.GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
+        QuicProtection.GenerateHpMask<TlsAes128GcmSha256>(clientInitialSecret, headerProtectionSample, mask);
 
         var unmaskedmaskHeader = mask[0] ^ buffer[0];
 
@@ -187,7 +189,7 @@ internal sealed class QuicPacketHeaderParser
         Span<byte> mask = stackalloc byte[16];
         var initialKeyDcid = initialDestinationConnectionId.IsEmpty ? dcid.Span : initialDestinationConnectionId;
         QuicProtection.CalculateHeaderProtectionMask(initialKeyDcid, label, clientInitialSecret);
-        QuicProtection.GenerateAesHpMask(clientInitialSecret, headerProtectionSample, mask);
+        QuicProtection.GenerateHpMask<TlsAes128GcmSha256>(clientInitialSecret, headerProtectionSample, mask);
 
         var unmaskedmaskHeader = mask[0] ^ buffer[0];
 
@@ -260,7 +262,7 @@ internal sealed class QuicPacketHeaderParser
     /// <param name="label"></param>
     /// <returns></returns>
     /// <exception cref="InvalidOperationException"></exception>
-    internal static ClientHandshakePacket ParseHandshakeHeader(QMemory packet, ReadOnlyMemory<byte> serverTrafficSecret)
+    internal static ClientHandshakePacket ParseHandshakeHeader(QMemory packet, ReadOnlySpan<byte> handshakeSecret, TlsCipherSuite tlsCipherSuite)
     {
         // Initial packet's datagram size must be at least 1200 bytes.
         var buffer = packet.Span;
@@ -290,8 +292,8 @@ internal sealed class QuicPacketHeaderParser
         var headerProtectionSampleOffset = offset + packetLengthLength + 4;
         var headerProtectionSample = buffer.Slice(headerProtectionSampleOffset, 16);
 
-        Span<byte> mask = stackalloc byte[16];
-        QuicProtection.GenerateAesHpMask(serverTrafficSecret.Span, headerProtectionSample, mask);
+        Span<byte> mask = stackalloc byte[32];
+        QuicProtection.GenerateHpMask(handshakeSecret, headerProtectionSample, tlsCipherSuite, mask);
 
         var unmaskedmaskHeader = mask[0] ^ buffer[0];
 
@@ -317,21 +319,20 @@ internal sealed class QuicPacketHeaderParser
             PayloadLength = packetPayloadLength,
             Raw = packet,
             PacketNumberLength = packetNumberLength,
-            InitialSecret = serverTrafficSecret
         };
     }
 
-    internal static ClientHandshakePacket DecryptHandshakePayload(ClientHandshakePacket packet)
+    internal static ClientHandshakePacket DecryptHandshakePayload(ClientHandshakePacket packet, ReadOnlySpan<byte> serverTrafficSecret, TlsCipherSuite cipherSuite)
     {
         // Packet protecion
-        Span<byte> packetKey = stackalloc byte[16];
+        Span<byte> packetKey = stackalloc byte[cipherSuite == TlsCipherSuite.TLS_AES_256_GCM_SHA384 ? 32 : 16];
         Span<byte> ivPacketProtection = stackalloc byte[12];
-        QuicProtection.GetPacketProtectionIV(packet.InitialSecret.Span, packetKey, ivPacketProtection);
+        QuicProtection.GetPacketProtectionIV384(serverTrafficSecret, packetKey, ivPacketProtection);
 
         // XOR last bytes of IV with packet number
         Span<byte> nonce = ivPacketProtection;
         for (int i = 0; i < packet.PacketNumberLength; i++)
-            nonce[12 -packet.PacketNumberLength + i] ^= packet.PacketNumberRaw[i];
+            nonce[12 - packet.PacketNumberLength + i] ^= packet.PacketNumberRaw[i];
 
         int packetPayloadStart = packet.PayloadOffset;
         int packetPayloadLength = packet.PayloadLength;

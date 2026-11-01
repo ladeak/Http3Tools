@@ -21,6 +21,5 @@ internal ref struct ClientHandshakePacket
     public int PayloadOffset { get; set; }
     public int PayloadLength { get; set; }
     public int PacketNumberLength { get; set; }
-    public ReadOnlyMemory<byte> InitialSecret { get; set; }
     public required QMemory Raw { get; init; }
 }

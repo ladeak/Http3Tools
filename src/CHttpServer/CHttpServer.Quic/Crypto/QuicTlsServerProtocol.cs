@@ -1,3 +1,4 @@
+using System.Net.Security;
 using System.Runtime.CompilerServices;
 using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto;
@@ -14,14 +15,15 @@ internal sealed class QuicTlsServerProtocol : TlsServerProtocol, IDisposable
     private EncryptionLevel _outgoingMessageEncryptionLevel;
 
     internal byte[] ClientHandshakeTrafficSecret { get; private set; } = [];
-
     internal byte[] ServerHandshakeTrafficSecret { get; private set; } = [];
+    internal TlsCipherSuite CypherSuite { get; private set; } = TlsCipherSuite.TLS_AES_128_GCM_SHA256; // Default for initial
 
     protected override void Send13EncryptedExtensionsMessage(IDictionary<int, byte[]> serverExtensions)
     {
         var securityParameters = Context.SecurityParameters;
         ClientHandshakeTrafficSecret = CopySecret(securityParameters.TrafficSecretClient);
         ServerHandshakeTrafficSecret = CopySecret(securityParameters.TrafficSecretServer);
+        CypherSuite = (TlsCipherSuite)Context.SecurityParameters.CipherSuite;
         base.Send13EncryptedExtensionsMessage(serverExtensions);
     }
 
@@ -31,14 +33,11 @@ internal sealed class QuicTlsServerProtocol : TlsServerProtocol, IDisposable
     protected override void WriteRecord(short type, ReadOnlySpan<byte> buffer) =>
         WriteTlsContent(type, buffer);
 
-    internal (byte[] Initial, byte[] Handshake, byte[] Application) TakeHandshakeData()
+    internal (ReadOnlyMemory<byte> Initial, ReadOnlyMemory<byte> Handshake, ReadOnlyMemory<byte> Application) TakeHandshakeData()
     {
-        var initial = _initialHandshakeData.WrittenSpan.ToArray();
-        var handshake = _handshakeData.WrittenSpan.ToArray();
-        var application = _applicationHandshakeData.WrittenSpan.ToArray();
-        _initialHandshakeData.Dispose();
-        _handshakeData.Dispose();
-        _applicationHandshakeData.Dispose();
+        var initial = _initialHandshakeData.WrittenMemory;
+        var handshake = _handshakeData.WrittenMemory;
+        var application = _applicationHandshakeData.WrittenMemory;
         return (initial, handshake, application);
     }
 
@@ -85,6 +84,13 @@ internal sealed class QuicTlsServerProtocol : TlsServerProtocol, IDisposable
         if (secret is AbstractTlsSecret abstractSecret)
             return ReadValue(abstractSecret).ToArray();
         return [];
+    }
+
+    public void Clear()
+    {
+        _initialHandshakeData.Clear();
+        _handshakeData.Clear();
+        _applicationHandshakeData.Clear();
     }
 
     public void Dispose()

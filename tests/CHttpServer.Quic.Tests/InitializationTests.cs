@@ -37,7 +37,7 @@ public class InitializationTests
         var connection = QuicConnection.CreateFromInitialPacket(
             QuicPacketHeaderParser.ParseInitialHeader(new QMemory(SampleInput)),
             new System.Net.Sockets.SocketReceiveFromResult() { RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5100) },
-            new QuicPacketWriter(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
+            new QuicPacketWriter(),new() { Certificate = X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable) });
 
         Assert.NotNull(connection);
         Assert.NotNull(connection.ClientTransportParameter);
@@ -72,8 +72,8 @@ public class InitializationTests
         protocol.OfferHandshakeInput(clientHello, 0, clientHello.Length);
 
         var output = protocol.TakeHandshakeData();
-        Assert.Equal(2, output.Initial[0]);
-        Assert.Equal(8, output.Handshake[0]);
+        Assert.Equal(2, output.Initial.Span[0]);
+        Assert.Equal(8, output.Handshake.Span[0]);
         Assert.Equal(32, protocol.ClientHandshakeTrafficSecret.Length);
         Assert.Equal(32, protocol.ServerHandshakeTrafficSecret.Length);
     }
@@ -177,8 +177,8 @@ public class InitializationTests
         var length = QuicPacketWriter.SerializeHandshakePacket(packet, new PooledArrayOwner(null, cryptoFrame), someTrafficSecret);
 
         var result = packet.Raw.Span[..length].ToArray();
-        var parsedHandshakePacket = QuicPacketHeaderParser.ParseHandshakeHeader(new(result), someTrafficSecret.ToArray());
-        QuicPacketHeaderParser.DecryptHandshakePayload(parsedHandshakePacket);
+        var parsedHandshakePacket = QuicPacketHeaderParser.ParseHandshakeHeader(new(result), someTrafficSecret.ToArray(), System.Net.Security.TlsCipherSuite.TLS_AES_128_GCM_SHA256);
+        QuicPacketHeaderParser.DecryptHandshakePayload(parsedHandshakePacket, someTrafficSecret, System.Net.Security.TlsCipherSuite.TLS_AES_128_GCM_SHA256);
         var payloadResult = parsedHandshakePacket.Raw.Span.Slice(parsedHandshakePacket.PayloadOffset, parsedHandshakePacket.PayloadLength);
         Assert.True(cryptoFrame.SequenceEqual(payloadResult));
         Assert.Equal(packet.DestinationConnectionId, parsedHandshakePacket.DestinationConnectionId);
@@ -186,13 +186,13 @@ public class InitializationTests
         Assert.Equal(packet.PacketNumber, parsedHandshakePacket.PacketNumber);
     }
 
-    [Fact(Skip = "incomplete")]
+    [Fact]
     public void ChromiumPacket()
     {
         var connection = QuicConnection.CreateFromInitialPacket(
             QuicPacketHeaderParser.ParseInitialHeader(new QMemory(_chromiumSampleInput1)),
             new System.Net.Sockets.SocketReceiveFromResult() { RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5100) },
-            new QuicPacketWriter(), X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable));
+            new QuicPacketWriter(), new() { Certificate = X509CertificateLoader.LoadPkcs12FromFile("testCert.pfx", "testPassword", X509KeyStorageFlags.Exportable) });
 
         Assert.NotNull(connection);
         Assert.NotNull(connection.ClientTransportParameter);
