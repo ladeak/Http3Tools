@@ -23,4 +23,10 @@
     <ProjectReference Include="..\..\src\CHttpServer\CHttpServer.Quic\CHttpServer.Quic.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="testCertECDSA.pfx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

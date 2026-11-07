@@ -105,6 +105,7 @@ public sealed partial class QuicConnection : IDisposable
             _receivingPacketNumberSpace.Initial = packet.PacketNumber;
             _clientConnectionId = packet.SourceConnectionId.ToArray();
             var payload = packet.Raw.Buffer.AsSpan(packet.PayloadOffset, packet.PayloadLength);
+            bool acked = false;
             while (!payload.IsEmpty)
             {
                 if (!VariableLenghtIntegerDecoder.TryRead(payload, out ulong frameType, out int consumed) || frameType > 0x1e)
@@ -114,7 +115,7 @@ public sealed partial class QuicConnection : IDisposable
                 switch (frameType)
                 {
                     case 6:
-                        consumed = ProcessCryptoFrame(payload, packet); break;
+                        consumed = ProcessCryptoFrame(payload, packet); acked = true; break;
                     case 1:
                         consumed = ProcessPingFrame(payload, packet); break;
                     case 2:
@@ -132,7 +133,8 @@ public sealed partial class QuicConnection : IDisposable
                 payload = payload[consumed..];
                 packet.PayloadOffset += consumed;
             }
-            SendAck(packet.SourceConnectionId, packet.PacketNumber);
+            if (!acked)
+                SendAck(packet.SourceConnectionId, packet.PacketNumber);
 
         }
         catch (Exception ex)
@@ -214,7 +216,7 @@ public sealed partial class QuicConnection : IDisposable
             Raw = ArrayPoolManager.Shared.Rent(QuicListener.MaxUpdMessageSize),
             OriginalDestinationConnectionId = OriginalDestinationConnectionId,
         };
-        var ackFrame = CreateAckFrame(packetNumber, _receivingPacketNumberSpace.Initial);
+        var ackFrame = CreateAckFrame(packetNumber, 0);
         _quicPacketWriter.SendInitialPacket(serverInitialPacket, new(null, []), ackFrame, _clientAddress);
     }
 
@@ -234,7 +236,7 @@ public sealed partial class QuicConnection : IDisposable
 
     private int ProcessPingFrame(ReadOnlySpan<byte> payload, InitialPacket packet)
     {
-        CreateAckFrame(packet.PacketNumber, _receivingPacketNumberSpace.Initial);
+        //CreateAckFrame(packet.PacketNumber, _receivingPacketNumberSpace.Initial);
         return 0;
     }
 
@@ -428,7 +430,7 @@ public sealed partial class QuicConnection : IDisposable
         buffer = buffer[writtenCount..];
         VariableLenghtIntegerDecoder.TryWrite(buffer, 0, out writtenCount); // ACK Range Count: A variable-length integer specifying the number of ACK Range fields in the frame.
         buffer = buffer[writtenCount..];
-        VariableLenghtIntegerDecoder.TryWrite(buffer, checked((int)(packetNumber - firstAckRange)), out writtenCount);
+        VariableLenghtIntegerDecoder.TryWrite(buffer, 1, out writtenCount);
         buffer = buffer[writtenCount..];
         frame.Length = frame.Length - buffer.Length;
         return frame;
