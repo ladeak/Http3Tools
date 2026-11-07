@@ -26,21 +26,10 @@ internal sealed class QuicTlsServer(
         _context = context;
     }
 
-    private (Certificate, AsymmetricKeyParameter) GetCertificate()
-    {
-        byte[] pfxBytes = _certificate.Export(X509ContentType.Pkcs12, string.Empty);
-        var store = new Pkcs12StoreBuilder().Build();
-        store.Load(new MemoryStream(pfxBytes), []);
-
-        var alias = store.Aliases.Single();
-        AsymmetricKeyParameter privateKey = store.GetKey(alias).Key;
-        TlsCertificate tlsCertEntry = base.Crypto.CreateCertificate(_certificate.RawData);
-        var tlsCert = new Certificate([], [new CertificateEntry(tlsCertEntry, null)]);
-
-        return (tlsCert, privateKey);
-    }
 
     public TlsServerContext? Context => _context;
+
+    protected override IList<ProtocolName> GetProtocolNames() => [ProtocolName.Http_3];
 
     public override TlsCredentials GetCredentials()
     {
@@ -187,8 +176,6 @@ internal sealed class QuicTlsServer(
         }
     }
 
-    private static void ThrowInvalidParameter() => throw new InvalidOperationException("Invalid transport parameter");
-
     public override IDictionary<int, byte[]> GetServerExtensions()
     {
         IDictionary<int, byte[]> serverExtensions = base.GetServerExtensions() ?? new Dictionary<int, byte[]>();
@@ -287,4 +274,20 @@ internal sealed class QuicTlsServer(
             1 + VariableLenghtIntegerDecoder.GetLength(VariableLenghtIntegerDecoder.GetLength(value)) + VariableLenghtIntegerDecoder.GetLength(value);
         return data;
     }
+
+    private (Certificate, AsymmetricKeyParameter) GetCertificate()
+    {
+        byte[] pfxBytes = _certificate.Export(X509ContentType.Pkcs12, string.Empty);
+        var store = new Pkcs12StoreBuilder().Build();
+        store.Load(new MemoryStream(pfxBytes), []);
+
+        var alias = store.Aliases.Single();
+        AsymmetricKeyParameter privateKey = store.GetKey(alias).Key;
+        TlsCertificate tlsCertEntry = base.Crypto.CreateCertificate(_certificate.RawData);
+        var tlsCert = new Certificate([], [new CertificateEntry(tlsCertEntry, null)]);
+
+        return (tlsCert, privateKey);
+    }
+
+    private static void ThrowInvalidParameter() => throw new InvalidOperationException("Invalid transport parameter");
 }

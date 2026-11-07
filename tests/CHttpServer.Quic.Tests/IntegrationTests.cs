@@ -1,10 +1,22 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Quic;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.ConstrainedExecution;
+using System.Runtime.Intrinsics.X86;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.RegularExpressions;
+using Org.BouncyCastle.Ocsp;
+using Org.BouncyCastle.Tls;
+using Org.BouncyCastle.Utilities.Collections;
 using Xunit;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+using static Xunit.MicrosoftTestingPlatform.TestConfig;
 
 namespace CHttpServer.Quic.Tests;
 
@@ -39,12 +51,15 @@ public class IntegrationTests
     public async Task ManualTest()
     {
         CancellationTokenSource stop = new();
-        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 7297), Backlog = 1 });
+        var quicServer = new CHttpServer.Quic.QuicListener(new() { Endpoint = new IPEndPoint(IPAddress.Any, 7297), Backlog = 1, Certificate = X509CertificateLoader.LoadPkcs12FromFile("testCertECDSA.pfx", "testPassword", X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet) });
         var listening = Task.Run(() => quicServer.ListenAsync(stop.Token));
         stop.CancelAfter(60_000);
         await listening;
 
-        //msedge --user-data-dir=/tmp/chrome-profile --origin-to-force-quic-on=127.0.0.1:7297 --ignore-certificate-errors-spki-list=5QveYGg8xaCnnZWvkC9Y6v9lQVmF2BCozvds6Cn6F6k= https://127.0.0.1:7297
+        //msedge --user-data-dir=/tmp/chrome-profile --origin-to-force-quic-on=127.0.0.1:7297 https://127.0.0.1:7297
+
+        //msedge --user-data-dir=/tmp/chrome-profile --origin-to-force-quic-on=127.0.0.1:7297 https://127.0.0.1:7297
+
     }
 
     [Fact]
