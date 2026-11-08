@@ -38,7 +38,16 @@ internal sealed class QuicPacketWriter
         token.Register(() => _channel.Writer.Complete());
         await foreach (var item in _channel.Reader.ReadAllAsync(token))
         {
-            await _socket.SendToAsync(item.Raw.Memory, item.EndPoint, token);
+            try
+            {
+                await _socket.SendToAsync(item.Raw.Memory, item.EndPoint, token);
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.MessageSize)
+            {
+                // Verification: The kernel rejected the packet because it exceeds 
+                // the Path MTU and cannot be sent unfragmented.
+                Debug.WriteLine("Packet too large for path MTU!"); // TODO handle
+            }
             item.Raw.Dispose();
         }
     }

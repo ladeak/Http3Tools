@@ -48,6 +48,7 @@ public sealed class QuicListener : IDisposable
         {
             DualMode = true
         };
+        _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.DontFragment, true);
         _socket.Bind(settings.Endpoint);
         _timer = new(Heartbeat, null, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         _quicPacketWriter = new QuicPacketWriter(_socket);
