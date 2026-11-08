@@ -60,14 +60,6 @@ internal sealed class QuicTlsServer(
     {
         base.NotifyHandshakeComplete();
 
-        SecurityParameters secParams = _context.SecurityParameters;
-
-        // Extract client_application_traffic_secret_0 bytes
-        TlsSecret clientSecretObj = secParams.TrafficSecretClient;
-        byte[] clientAppTrafficSecret0 = clientSecretObj.Extract();
-
-        // Extract server_application_traffic_secret_0 bytes
-        byte[] serverAppTrafficSecret0 = secParams.TrafficSecretServer.Extract();
     }
 
     public override ProtocolVersion GetServerVersion() => ProtocolVersion.TLSv13;
