@@ -3,9 +3,9 @@
     <Project Path="src/CHttpServer/CHttpServer.Quic/CHttpServer.Quic.csproj" Id="281591f0-eaf4-4715-ada2-7bc1504cad99" />
     <Project Path="src/CHttpServer/CHttpServer/CHttpServer.csproj" />
     <Project Path="src/CHttpServer/TestCHttpServerApplication/TestCHttpServerApplication.csproj" />
-    <Project Path="tests/CHttpServer.BrowserTests/CHttpServer.BrowserTests.csproj" />
     <Project Path="tests/CHttpServer.Quic.Tests/CHttpServer.Quic.Tests.csproj" Id="b1508a70-d918-4638-9e3a-25007c15c9ea" />
     <Project Path="tests/CHttpServer.Tests/CHttpServer.Tests.csproj" />
+    <Project Path="tests/CHttpServer.BrowserTests/CHttpServer.BrowserTests.csproj" />
   </Folder>
   <Project Path="src/CHttp.Api/CHttp.Api.csproj" />
   <Project Path="src/CHttp/CHttp.csproj" />
