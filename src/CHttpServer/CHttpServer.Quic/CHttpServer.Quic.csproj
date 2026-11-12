@@ -9,6 +9,9 @@
     <EnablePreviewFeatures>true</EnablePreviewFeatures>
     <NoWarn>1701;1702;SYSLIB5007;</NoWarn>
     <DefineConstants>CHttpQUIC</DefineConstants>
+    <Features>$(Features);runtime-async=on</Features>
+    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
