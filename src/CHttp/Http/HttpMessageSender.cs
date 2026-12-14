@@ -19,8 +19,10 @@ internal sealed class HttpMessageSender
         ArgumentNullException.ThrowIfNull(behavior, nameof(behavior));
         _toUtf8 = behavior.ToUtf8;
         SocketsHttpHandler messageHandler = socketsProvider.GetMessageHandler(cookieContainer, behavior.SocketsBehavior);
-        _client = new HttpClient(messageHandler);
-        _client.Timeout = TimeSpan.FromSeconds(behavior.Timeout);
+        _client = new HttpClient(messageHandler)
+        {
+            Timeout = TimeSpan.FromSeconds(behavior.Timeout)
+        };
     }
 
     public HttpMessageSender(IWriter writer, HttpClient client)
@@ -32,6 +34,13 @@ internal sealed class HttpMessageSender
 
     public async Task SendRequestAsync(HttpRequestDetails requestData, CancellationToken token = default)
     {
+        var request = PrepareRequestAsync(requestData);
+        await SendRequestAsync(_client, request, token);
+    }
+
+
+    public static HttpRequestMessage PrepareRequestAsync(HttpRequestDetails requestData)
+    {
         var request = new HttpRequestMessage(requestData.Method, requestData.Uri);
         request.Version = requestData.Version;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
@@ -40,7 +49,7 @@ internal sealed class HttpMessageSender
         else
             request.Content = requestData.Content;
         SetHeaders(requestData, request);
-        await SendRequestAsync(_client, request, token);
+        return request;
     }
 
     public async Task SendRequestAsync(HttpRequestMessage request) => await SendRequestAsync(_client, request);
@@ -92,7 +101,7 @@ internal sealed class HttpMessageSender
         await _writer.Buffer.CompleteAsync();
     }
 
-    private void SetHeaders(HttpRequestDetails requestData, HttpRequestMessage request)
+    private static void SetHeaders(HttpRequestDetails requestData, HttpRequestMessage request)
     {
         foreach (var header in requestData.Headers)
         {

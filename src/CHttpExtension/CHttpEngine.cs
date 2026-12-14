@@ -12,12 +12,12 @@ namespace CHttpExtension;
 
 internal static class CHttpEngine
 {
-    private static MemoryFileSystem _fileSystem = new MemoryFileSystem();
-    private static string FileNotExistsMessage = "Results for '{0}' are not available";
+    private static readonly MemoryFileSystem FileSystem = new MemoryFileSystem();
+    private static readonly string FileNotExistsMessage = "Results for '{0}' are not available";
 
     internal static async Task<string> SendRequestImplAsync(ParsedHttpRequestBehavior requestBehavior, ParsedHttpRequestParameters requestParameters)
     {
-        X509Certificate2? clientCertificate = LoadCertificate(requestBehavior.ClientCertificatePath, requestBehavior.ClientCertificateKeyPath);
+        X509Certificate2? clientCertificate = LoadCertificate(requestBehavior.CertPaths);
         var parsedTlsProtocols = TlsVersionParser.Map(requestBehavior.TlsProtocols);
         var httpBehavior = new HttpBehavior(requestBehavior.Timeout, false, string.Empty,
             new SocketBehavior(requestBehavior.EnableRedirects, requestBehavior.EnableCertificateValidation, requestBehavior.UseKerberosAuth, 1, AutomaticDecompression: true, clientCertificate, parsedTlsProtocols));
@@ -56,11 +56,11 @@ internal static class CHttpEngine
         CancellationToken cancellationToken
     )
     {
-        X509Certificate2? clientCertificate = LoadCertificate(requestBehavior.ClientCertificatePath, requestBehavior.ClientCertificateKeyPath);
+        X509Certificate2? clientCertificate = LoadCertificate(requestBehavior.CertPaths);
         var httpBehavior = new HttpBehavior(requestBehavior.Timeout, false, string.Empty,
             new SocketBehavior(requestBehavior.EnableRedirects, requestBehavior.EnableCertificateValidation, requestBehavior.UseKerberosAuth, 1, AutomaticDecompression: false, clientCertificate, requestBehavior.TlsProtocols));
         var parsedHeaders = new List<KeyValueDescriptor>();
-        foreach (string header in requestParameters.Headers ?? Enumerable.Empty<string>())
+        foreach (string header in requestParameters.Headers ?? [])
         {
             parsedHeaders.Add(new KeyValueDescriptor(header));
         }
@@ -79,7 +79,7 @@ internal static class CHttpEngine
         if (string.IsNullOrEmpty(executionName))
             printer = new StatisticsPrinter(console);
         else
-            printer = new CompositePrinter(new StatisticsPrinter(console), new FilePrinter(executionName, _fileSystem));
+            printer = new CompositePrinter(new StatisticsPrinter(console), new FilePrinter(executionName, FileSystem));
         var orchestrator = new PerformanceMeasureOrchestrator(printer, new StateConsole(callback), new Awaiter(), cookieContainer, new SingleSocketsHandlerProvider(), performanceBehavior);
         await orchestrator.RunAsync(requestDetails, httpBehavior, cancellationToken);
         return console.Text;
@@ -90,38 +90,22 @@ internal static class CHttpEngine
         if (!FilesExist(file1, file2, out var validationMessage))
             throw new ArgumentException(validationMessage);
         var console = new StringConsole(enableColoring: true);
-        var session0 = await PerformanceFileHandler.LoadAsync(_fileSystem, file1);
-        var session1 = await PerformanceFileHandler.LoadAsync(_fileSystem, file2);
+        var session0 = await PerformanceFileHandler.LoadAsync(FileSystem, file1);
+        var session1 = await PerformanceFileHandler.LoadAsync(FileSystem, file2);
         var comparer = new DiffPrinter(console);
         comparer.Compare(session0, session1);
         return console.Text;
     }
 
-    private static bool FilesExist(string fileName1, string fileName2, out string error)
+    internal static X509Certificate2? LoadCertificate(CertificatePaths certificatePaths)
     {
-        if (!_fileSystem.Exists(fileName1))
-        {
-            error = string.Format(null, FileNotExistsMessage, fileName1);
-            return false;
-        }
-        if (!_fileSystem.Exists(fileName2))
-        {
-            error = string.Format(null, FileNotExistsMessage, fileName2);
-            return false;
-        }
-        error = string.Empty;
-        return true;
-    }
-
-    private static X509Certificate2? LoadCertificate(string? certPath, string? certKey)
-    {
-        if (string.IsNullOrWhiteSpace(certPath) && string.IsNullOrWhiteSpace(certPath))
+        if (string.IsNullOrWhiteSpace(certificatePaths.ClientCertificatePath))
             return null;
 
-        if (Path.GetExtension(certPath) == ".pfx")
-            return X509CertificateLoader.LoadPkcs12FromFile(certPath, certKey);
+        if (Path.GetExtension(certificatePaths.ClientCertificatePath) == ".pfx")
+            return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath);
 
-        var clientCertificate = X509Certificate2.CreateFromPemFile(certPath, certKey);
+        var clientCertificate = X509Certificate2.CreateFromPemFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath);
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
 #if NET10_0_OR_GREATER
@@ -132,6 +116,22 @@ internal static class CHttpEngine
             clientCertificate = X509CertificateLoader.LoadPkcs12(exported, null);
         }
         return clientCertificate;
+    }
+
+    private static bool FilesExist(string fileName1, string fileName2, out string error)
+    {
+        if (!FileSystem.Exists(fileName1))
+        {
+            error = string.Format(null, FileNotExistsMessage, fileName1);
+            return false;
+        }
+        if (!FileSystem.Exists(fileName2))
+        {
+            error = string.Format(null, FileNotExistsMessage, fileName2);
+            return false;
+        }
+        error = string.Empty;
+        return true;
     }
 }
 

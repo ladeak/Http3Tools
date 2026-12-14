@@ -6,8 +6,8 @@ namespace CHttpExtension;
 [JSExport]
 public static class CHttpExt
 {
-    private static CancellationTokenSource _cancellationTokenSource = new();
-    private static SemaphoreSlim _semaphore = new SemaphoreSlim(1);
+    private static CancellationTokenSource CancellationTokenSource = new();
+    private static SemaphoreSlim Semaphore = new(1);
 
     public static void SetMsQuicPath(string msquicPath)
     {
@@ -23,17 +23,17 @@ public static class CHttpExt
     {
         var parsedRequestParameters = ParsedHttpRequestParameters.Parse(requestParameters);
         var parsedRequestBehavior = ParsedHttpRequestBehavior.Parse(requestBehavior);
-        _cancellationTokenSource.Cancel();
-        if (!await _semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
+        CancellationTokenSource.Cancel();
+        if (!await Semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
             return "Cancelled";
         try
         {
-            _cancellationTokenSource = new();
+            CancellationTokenSource = new();
             return await CHttpEngine.SendRequestImplAsync(parsedRequestBehavior, parsedRequestParameters);
         }
         finally
         {
-            _semaphore.Release();
+            Semaphore.Release();
         }
     }
 
@@ -51,24 +51,69 @@ public static class CHttpExt
     {
         var parsedRequestParameters = ParsedHttpRequestParameters.Parse(requestParameters);
         var parsedRequestBehavior = ParsedHttpRequestBehavior.Parse(requestBehavior);
-        _cancellationTokenSource.Cancel();
-        if (!await _semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
+        CancellationTokenSource.Cancel();
+        if (!await Semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
             return "Cancelled";
         try
         {
-            _cancellationTokenSource = new();
+            CancellationTokenSource = new();
             return await CHttpEngine.PerfMeasureImplAsync(executionName, parsedRequestBehavior, parsedRequestParameters,
-                requestCount, clientsCount, sharedSocketsHandler, callback, _cancellationTokenSource.Token);
+                requestCount, clientsCount, sharedSocketsHandler, callback, CancellationTokenSource.Token);
         }
         finally
         {
-            _semaphore.Release();
+            Semaphore.Release();
         }
     }
 
     public static Task<string> GetDiffAsync(string file1, string file2) => CHttpEngine.GetDiffAsync(file1, file2);
 
-    public static void Cancel() => _cancellationTokenSource.Cancel();
+
+    [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("linux")]
+    public static async Task<string> SignRequestAsync(
+        HttpRequestParameters requestParameters,
+        CertificatePaths signingCertificate)
+    {
+        var parsedRequestParameters = ParsedHttpRequestParameters.Parse(requestParameters);
+        CancellationTokenSource.Cancel();
+        if (!await Semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
+            return "Cancelled";
+        try
+        {
+            CancellationTokenSource = new();
+            return await CHttpSignatureEngine.SignRequestAsync(parsedRequestParameters, signingCertificate);
+        }
+        finally
+        {
+            Semaphore.Release();
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("linux")]
+    public static async Task<string> ValidateResponseAsync(
+        HttpRequestBehavior requestBehavior,
+        HttpRequestParameters requestParameters,
+        CertificatePaths signingCertificate)
+    {
+        var parsedRequestParameters = ParsedHttpRequestParameters.Parse(requestParameters);
+        var parsedRequestBehavior = ParsedHttpRequestBehavior.Parse(requestBehavior);
+        CancellationTokenSource.Cancel();
+        if (!await Semaphore.WaitAsync(TimeSpan.FromSeconds(5)))
+            return "Cancelled";
+        try
+        {
+            CancellationTokenSource = new();
+            return await CHttpSignatureEngine.ValidateResponseAsync(parsedRequestBehavior, parsedRequestParameters, signingCertificate);
+        }
+        finally
+        {
+            Semaphore.Release();
+        }
+    }
+
+    public static void Cancel() => CancellationTokenSource.Cancel();
 }
 
 
