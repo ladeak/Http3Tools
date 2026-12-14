@@ -9,8 +9,8 @@
     ".NETCoreApp,Version=v10.0/win-x64": {
       "CHttp/1.0.0": {
         "dependencies": {
-          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.18.0",
-          "System.CommandLine": "3.0.0-preview.7.26381.103"
+          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.21.0",
+          "System.CommandLine": "3.0.1"
         },
         "runtime": {
           "CHttp.dll": {}
@@ -184,60 +184,63 @@
           }
         }
       },
-      "OpenTelemetry/1.18.0": {
+      "OpenTelemetry/1.21.0": {
         "dependencies": {
           "Microsoft.Extensions.Configuration.EnvironmentVariables": "10.0.0",
           "Microsoft.Extensions.Diagnostics.Abstractions": "10.0.0",
           "Microsoft.Extensions.Logging.Configuration": "10.0.0",
-          "OpenTelemetry.Api.ProviderBuilderExtensions": "1.18.0"
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "1.21.0"
         },
         "runtime": {
           "lib/net10.0/OpenTelemetry.dll": {
             "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.18.0.2160",
+            "fileVersion": "1.21.0.2267",
             "localPath": "OpenTelemetry.dll"
           }
         }
       },
-      "OpenTelemetry.Api/1.18.0": {
+      "OpenTelemetry.Api/1.21.0": {
+        "dependencies": {
+          "System.Diagnostics.DiagnosticSource": "11.0.0"
+        },
         "runtime": {
           "lib/net10.0/OpenTelemetry.Api.dll": {
             "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.18.0.2160",
+            "fileVersion": "1.21.0.2267",
             "localPath": "OpenTelemetry.Api.dll"
           }
         }
       },
-      "OpenTelemetry.Api.ProviderBuilderExtensions/1.18.0": {
+      "OpenTelemetry.Api.ProviderBuilderExtensions/1.21.0": {
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0",
-          "OpenTelemetry.Api": "1.18.0"
+          "OpenTelemetry.Api": "1.21.0"
         },
         "runtime": {
           "lib/net10.0/OpenTelemetry.Api.ProviderBuilderExtensions.dll": {
             "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.18.0.2160",
+            "fileVersion": "1.21.0.2267",
             "localPath": "OpenTelemetry.Api.ProviderBuilderExtensions.dll"
           }
         }
       },
-      "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.18.0": {
+      "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.21.0": {
         "dependencies": {
-          "OpenTelemetry": "1.18.0"
+          "OpenTelemetry": "1.21.0"
         },
         "runtime": {
           "lib/net10.0/OpenTelemetry.Exporter.OpenTelemetryProtocol.dll": {
             "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.18.0.2160",
+            "fileVersion": "1.21.0.2267",
             "localPath": "OpenTelemetry.Exporter.OpenTelemetryProtocol.dll"
           }
         }
       },
-      "System.CommandLine/3.0.0-preview.7.26381.103": {
+      "System.CommandLine/3.0.1": {
         "runtime": {
           "lib/net10.0/System.CommandLine.dll": {
-            "assemblyVersion": "3.0.0.0",
-            "fileVersion": "3.0.26.38203",
+            "assemblyVersion": "3.0.1.0",
+            "fileVersion": "3.0.126.57004",
             "localPath": "System.CommandLine.dll"
           }
         },
@@ -293,6 +296,15 @@
           "lib/net10.0/zh-Hant/System.CommandLine.resources.dll": {
             "locale": "zh-Hant",
             "localPath": "zh-Hant/System.CommandLine.resources.dll"
+          }
+        }
+      },
+      "System.Diagnostics.DiagnosticSource/11.0.0": {
+        "runtime": {
+          "lib/net10.0/System.Diagnostics.DiagnosticSource.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
+            "localPath": "System.Diagnostics.DiagnosticSource.dll"
           }
         }
       }
@@ -395,40 +407,47 @@
       "path": "microsoft.extensions.primitives/10.0.0",
       "hashPath": "microsoft.extensions.primitives.10.0.0.nupkg.sha512"
     },
-    "OpenTelemetry/1.18.0": {
+    "OpenTelemetry/1.21.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-13AKxycK+olOLe061MjliPTNBR/DUkjyRr0b9zwUhKyMjFS8lXS7G31R85rkbM55up2YFmdykWdAw2giBDJpiQ==",
-      "path": "opentelemetry/1.18.0",
-      "hashPath": "opentelemetry.1.18.0.nupkg.sha512"
+      "sha512": "sha512-ynAzNO/ebDTPxARbz4z/HgL8azMk/iDk4GXFuIRQ6krr1+a5QMC4eoiXRl+e7COd+3RLyL/yTuE6bevwqbv4Bw==",
+      "path": "opentelemetry/1.21.0",
+      "hashPath": "opentelemetry.1.21.0.nupkg.sha512"
     },
-    "OpenTelemetry.Api/1.18.0": {
+    "OpenTelemetry.Api/1.21.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-Dhzm5oughIY9EWckt2J1yXcEbXpki5WCL2q7prJoYxzH6C7jdkfGtPMTkUVZZ4AhjJKzQnlC+kLSIlmIVwC4Vw==",
-      "path": "opentelemetry.api/1.18.0",
-      "hashPath": "opentelemetry.api.1.18.0.nupkg.sha512"
+      "sha512": "sha512-KptD6ThegQORUzwot75zW2AUH6IDyKXH1R2yhovJPYfrzqSgHQidMfVfKLjaYEnJa5ySQgQm0RjuM6X+TCJ9yw==",
+      "path": "opentelemetry.api/1.21.0",
+      "hashPath": "opentelemetry.api.1.21.0.nupkg.sha512"
     },
-    "OpenTelemetry.Api.ProviderBuilderExtensions/1.18.0": {
+    "OpenTelemetry.Api.ProviderBuilderExtensions/1.21.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-io6A6PJFp3vIObRGf6oPjdHsdglkinXt/0SpTDJHrVnsLxUtOzwh/QwTsnhBJ43wJ6QcGMkyNzsSSY8XEB1Q5Q==",
-      "path": "opentelemetry.api.providerbuilderextensions/1.18.0",
-      "hashPath": "opentelemetry.api.providerbuilderextensions.1.18.0.nupkg.sha512"
+      "sha512": "sha512-ZcBCBTGbzjj8Y+9UnZKbSjnRyKc2ub2IvvU68fFHKmyKzTS4hU+4/f0PO1GoIf7FTYLKTyw+l/EwLL/PPIDkxg==",
+      "path": "opentelemetry.api.providerbuilderextensions/1.21.0",
+      "hashPath": "opentelemetry.api.providerbuilderextensions.1.21.0.nupkg.sha512"
     },
-    "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.18.0": {
+    "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.21.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-Et3WAviooKGObZjUZN8d6eTsdJs1YM3ZoN+KlWSAHksTmHG1nyGi9XGo2wb0fkFMWK0g80FOPdR1njg52Dm+aw==",
-      "path": "opentelemetry.exporter.opentelemetryprotocol/1.18.0",
-      "hashPath": "opentelemetry.exporter.opentelemetryprotocol.1.18.0.nupkg.sha512"
+      "sha512": "sha512-Xo/3lqiZhv+an00t5N9Jxt3U2vIOcY6/bu0wo5LiQrrRIwd/8dv9FdlIVB3k3ypiyG1VkbCXhWH1tiC48HQS4w==",
+      "path": "opentelemetry.exporter.opentelemetryprotocol/1.21.0",
+      "hashPath": "opentelemetry.exporter.opentelemetryprotocol.1.21.0.nupkg.sha512"
     },
-    "System.CommandLine/3.0.0-preview.7.26381.103": {
+    "System.CommandLine/3.0.1": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-GGrY3hkT630Q4OBtN+oOcD9nmc7cyN80SsdrgpmYfNeCXDaKXd1OH7nQaI5+QRoZ2tD0cgMV+H3dcCuX9aVDeA==",
-      "path": "system.commandline/3.0.0-preview.7.26381.103",
-      "hashPath": "system.commandline.3.0.0-preview.7.26381.103.nupkg.sha512"
+      "sha512": "sha512-lkqtQZGPFAeKvizrKh+j8VXebU3eKAPLx/Va1mgWuljZ5960DzoaqSoX6rSLxANFAboA0J2Le0Y0We1gXh1Lyw==",
+      "path": "system.commandline/3.0.1",
+      "hashPath": "system.commandline.3.0.1.nupkg.sha512"
+    },
+    "System.Diagnostics.DiagnosticSource/11.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A==",
+      "path": "system.diagnostics.diagnosticsource/11.0.0",
+      "hashPath": "system.diagnostics.diagnosticsource.11.0.0.nupkg.sha512"
     }
   }
 }

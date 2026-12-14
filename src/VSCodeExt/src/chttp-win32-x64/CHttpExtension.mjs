@@ -28,4 +28,7 @@ function importAotModule(moduleName) {
 	return module.exports;
 }
 
+export const CertificatePaths = exports.CertificatePaths;
 export const CHttpExt = exports.CHttpExt;
+export const HttpRequestBehavior = exports.HttpRequestBehavior;
+export const HttpRequestParameters = exports.HttpRequestParameters;

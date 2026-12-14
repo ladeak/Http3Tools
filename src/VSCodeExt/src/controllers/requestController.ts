@@ -5,10 +5,14 @@ import { Selector } from '../utils/selector';
 import { getCurrentTextDocument } from '../utils/workspaceUtility';
 import { HttpResponseTextDocumentView } from '../views/httpResponseTextDocumentView';
 import { HttpRequestParser } from '../utils/httpRequestParser';
+import type { PerformanceBehavior } from '../utils/httpRequestParser';
 import { SelectedRequest } from '../models/SelectedRequest';
 import { RequestVariableCache } from '../utils/requestVariableCache';
 import * as os from 'os';
 import * as vscode from 'vscode';
+import type { HttpRequestBehavior, HttpRequestParameters } from '../chttp-win32-x64/CHttpExtension';
+
+type CHttpExtensionModule = typeof import('../chttp-win32-x64/CHttpExtension');
 
 export class RequestController {
     private _requestStatusEntry: RequestStatusEntry;
@@ -69,20 +73,12 @@ export class RequestController {
                     CHttpModule.CHttpExt.cancel();
                 });
                 const CHttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
+                const requestBehavior = this.createRequestBehavior(CHttpModule, metadatas);
+                const requestParameters = this.createRequestParameters(CHttpModule, performanceHttpRequest);
                 var response = await CHttpModule.CHttpExt.perfMeasureAsync(
-                    name ? name : null,
-                    !metadatas.has(RequestMetadata.NoRedirect),
-                    !metadatas.has(RequestMetadata.NoCertificateValidation),
-                    metadatas.has(RequestMetadata.KerberosAuth),
-                    metadatas.get(RequestMetadata.ClientCertificatePath),
-                    metadatas.get(RequestMetadata.ClientCertificateKey),
-                    metadatas.get(RequestMetadata.TlsVersion),
-                    this.tryParseInt(metadatas.get(RequestMetadata.Timeout), 40),
-                    performanceHttpRequest.method,
-                    performanceHttpRequest.uri,
-                    performanceHttpRequest.version,
-                    performanceHttpRequest.headers,
-                    performanceHttpRequest.content,
+                    name ?? '',
+                    requestBehavior,
+                    requestParameters,
                     this.tryParseInt(metadatas.get(RequestMetadata.RequestCount), 100),
                     this.tryParseInt(metadatas.get(RequestMetadata.ClientsCount), 10),
                     metadatas.has(RequestMetadata.SharedSocketHandler),
@@ -119,19 +115,11 @@ export class RequestController {
             this._log.appendLine("Request Parsed");
             const CHttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
             this._log.appendLine(`Dependency loaded: ${CHttpModule}`);
+            const requestBehavior = this.createRequestBehavior(CHttpModule, metadatas);
+            const requestParameters = this.createRequestParameters(CHttpModule, httpRequest);
             var response = await CHttpModule.CHttpExt.sendRequestAsync(
-                !metadatas.has(RequestMetadata.NoRedirect),
-                !metadatas.has(RequestMetadata.NoCertificateValidation),
-                metadatas.has(RequestMetadata.KerberosAuth),
-                metadatas.get(RequestMetadata.ClientCertificatePath),
-                metadatas.get(RequestMetadata.ClientCertificateKey),
-                metadatas.get(RequestMetadata.TlsVersion),
-                this.tryParseInt(metadatas.get(RequestMetadata.Timeout), 40),
-                httpRequest.method,
-                httpRequest.uri,
-                httpRequest.version,
-                httpRequest.headers,
-                httpRequest.content);
+                requestBehavior,
+                requestParameters);
 
             if (response == "" || response == "Cancelled") {
                 this._requestStatusEntry.updateStatus("Cancelled");
@@ -164,6 +152,32 @@ export class RequestController {
             return defaultValue;
         else
             return num;
+    }
+
+    private createRequestBehavior(
+        chttpModule: CHttpExtensionModule,
+        metadatas: Map<RequestMetadata, string | undefined>): HttpRequestBehavior {
+        const requestBehavior = new chttpModule.HttpRequestBehavior();
+        requestBehavior.enableRedirects = !metadatas.has(RequestMetadata.NoRedirect);
+        requestBehavior.enableCertificateValidation = !metadatas.has(RequestMetadata.NoCertificateValidation);
+        requestBehavior.useKerberosAuth = metadatas.has(RequestMetadata.KerberosAuth);
+        requestBehavior.clientCertificatePath = metadatas.get(RequestMetadata.ClientCertificatePath);
+        requestBehavior.clientCertificateKeyPath = metadatas.get(RequestMetadata.ClientCertificateKey);
+        requestBehavior.tlsProtocols = metadatas.get(RequestMetadata.TlsVersion);
+        requestBehavior.timeout = this.tryParseInt(metadatas.get(RequestMetadata.Timeout), 40);
+        return requestBehavior;
+    }
+
+    private createRequestParameters(
+        chttpModule: CHttpExtensionModule,
+        httpRequest: PerformanceBehavior): HttpRequestParameters {
+        const requestParameters = new chttpModule.HttpRequestParameters();
+        requestParameters.method = httpRequest.method;
+        requestParameters.uri = httpRequest.uri;
+        requestParameters.version = httpRequest.version;
+        requestParameters.headers = httpRequest.headers;
+        requestParameters.body = httpRequest.content;
+        return requestParameters;
     }
 
     public dispose() {
