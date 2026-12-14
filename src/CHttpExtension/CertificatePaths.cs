@@ -1,5 +1,8 @@
-﻿namespace CHttpExtension;
+﻿using Microsoft.JavaScript.NodeApi;
 
+namespace CHttpExtension;
+
+[JSExport]
 public sealed class CertificatePaths
 {
     public string? ClientCertificatePath { get; set; }

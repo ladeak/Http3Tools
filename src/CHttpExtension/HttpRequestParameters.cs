@@ -1,12 +1,15 @@
-﻿namespace CHttpExtension;
+﻿using Microsoft.JavaScript.NodeApi;
 
+namespace CHttpExtension;
+
+[JSExport]
 public class HttpRequestParameters
 {
-    public required string Method { get; set; }
-    public required string Uri { get; set; }
-    public required string Version { get; set; }
-    public required IEnumerable<string> Headers { get; set; }
-    public required string Body { get; set; }
+    public string Method { get; set; } = string.Empty;
+    public string Uri { get; set; } = string.Empty;
+    public string Version { get; set; } = string.Empty;
+    public IEnumerable<string> Headers { get; set; } = [];
+    public string Body { get; set; } = string.Empty;
 }
 
 

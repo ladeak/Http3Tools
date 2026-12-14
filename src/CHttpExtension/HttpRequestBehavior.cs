@@ -1,14 +1,17 @@
-﻿namespace CHttpExtension;
+﻿using Microsoft.JavaScript.NodeApi;
 
+namespace CHttpExtension;
+
+[JSExport]
 public class HttpRequestBehavior
 {
-    public required bool EnableRedirects { get; set; }
-    public required bool EnableCertificateValidation { get; set; }
-    public required bool UseKerberosAuth { get; set; }
-    public required string? ClientCertificatePath { get; set; }
-    public required string? ClientCertificateKeyPath { get; set; }
-    public required string? TlsProtocols { get; set; }
-    public required double Timeout { get; set; }
+    public bool EnableRedirects { get; set; }
+    public bool EnableCertificateValidation { get; set; }
+    public bool UseKerberosAuth { get; set; }
+    public string? ClientCertificatePath { get; set; }
+    public string? ClientCertificateKeyPath { get; set; }
+    public string? TlsProtocols { get; set; }
+    public double Timeout { get; set; }
 }
 
 
