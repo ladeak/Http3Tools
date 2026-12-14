@@ -39,27 +39,27 @@ export class RequestController {
             return;
         }
 
-        const { text, metadatas } = selectedRequest;
+        const { metadatas: metadata } = selectedRequest;
 
-        if (metadatas.has(RequestMetadata.Note)) {
+        if (metadata.has(RequestMetadata.Note)) {
             const userConfirmed = await window.showWarningMessage('Are you sure you want to send this request?', 'Yes', 'No');
             if (userConfirmed !== 'Yes') {
                 return;
             }
         }
 
-        if (metadatas.has(RequestMetadata.ClientsCount) || metadatas.has(RequestMetadata.ClientsCount))
+        if (metadata.has(RequestMetadata.ClientsCount) || metadata.has(RequestMetadata.ClientsCount))
             await this.performanceMeasurementRequest(selectedRequest);
         else
             await this.sendRequest(selectedRequest, document);
     }
 
     public async performanceMeasurementRequest(selectedRequest: SelectedRequest) {
-        const { text, metadatas } = selectedRequest;
-        const name = metadatas.get(RequestMetadata.Name);
+        const { text, metadatas: metadata } = selectedRequest;
+        const name = metadata.get(RequestMetadata.Name);
 
         // parse http request
-        var parser = new HttpRequestParser(text);
+        const parser = new HttpRequestParser(text);
         const performanceHttpRequest = await parser.parseHttpRequest(name);
 
         window.withProgress({
@@ -70,18 +70,18 @@ export class RequestController {
 
             try {
                 token.onCancellationRequested(() => {
-                    CHttpModule.CHttpExt.cancel();
+                    chttpModule.CHttpExt.cancel();
                 });
-                const CHttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
-                const requestBehavior = this.createRequestBehavior(CHttpModule, metadatas);
-                const requestParameters = this.createRequestParameters(CHttpModule, performanceHttpRequest);
-                var response = await CHttpModule.CHttpExt.perfMeasureAsync(
+                const chttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
+                const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
+                const requestParameters = this.createRequestParameters(chttpModule, performanceHttpRequest);
+                const response = await chttpModule.CHttpExt.perfMeasureAsync(
                     name ?? '',
                     requestBehavior,
                     requestParameters,
-                    this.tryParseInt(metadatas.get(RequestMetadata.RequestCount), 100),
-                    this.tryParseInt(metadatas.get(RequestMetadata.ClientsCount), 10),
-                    metadatas.has(RequestMetadata.SharedSocketHandler),
+                    this.tryParseInt(metadata.get(RequestMetadata.RequestCount), 100),
+                    this.tryParseInt(metadata.get(RequestMetadata.ClientsCount), 10),
+                    metadata.has(RequestMetadata.SharedSocketHandler),
                     (data: string) => progress.report({ message: data }));
 
 
@@ -104,20 +104,20 @@ export class RequestController {
 
     public async sendRequest(selectedRequest: SelectedRequest, document: TextDocument) {
 
-        const { text, metadatas } = selectedRequest;
-        const name = metadatas.get(RequestMetadata.Name);
+        const { text, metadatas: metadata } = selectedRequest;
+        const name = metadata.get(RequestMetadata.Name);
 
         // parse http request
-        var parser = new HttpRequestParser(text);
+        const parser = new HttpRequestParser(text);
         const httpRequest = await parser.parseHttpRequest(name);
 
         try {
             this._log.appendLine("Request Parsed");
-            const CHttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
-            this._log.appendLine(`Dependency loaded: ${CHttpModule}`);
-            const requestBehavior = this.createRequestBehavior(CHttpModule, metadatas);
-            const requestParameters = this.createRequestParameters(CHttpModule, httpRequest);
-            var response = await CHttpModule.CHttpExt.sendRequestAsync(
+            const chttpModule = require(`../chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
+            this._log.appendLine(`Dependency loaded: ${chttpModule}`);
+            const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
+            const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
+            const response = await chttpModule.CHttpExt.sendRequestAsync(
                 requestBehavior,
                 requestParameters);
 
@@ -129,8 +129,8 @@ export class RequestController {
 
             this._log.appendLine(`Response received: ${response}`);
 
-            if (metadatas.has(RequestMetadata.Name))
-                RequestVariableCache.add(document, metadatas.get(RequestMetadata.Name)!, response);
+            if (metadata.has(RequestMetadata.Name))
+                RequestVariableCache.add(document, metadata.get(RequestMetadata.Name)!, response);
             this._textDocumentView.render(response);
             this._requestStatusEntry.updateStatus("Completed");
         } catch (reason: any) {
@@ -156,15 +156,15 @@ export class RequestController {
 
     private createRequestBehavior(
         chttpModule: CHttpExtensionModule,
-        metadatas: Map<RequestMetadata, string | undefined>): HttpRequestBehavior {
+        metadata: Map<RequestMetadata, string | undefined>): HttpRequestBehavior {
         const requestBehavior = new chttpModule.HttpRequestBehavior();
-        requestBehavior.enableRedirects = !metadatas.has(RequestMetadata.NoRedirect);
-        requestBehavior.enableCertificateValidation = !metadatas.has(RequestMetadata.NoCertificateValidation);
-        requestBehavior.useKerberosAuth = metadatas.has(RequestMetadata.KerberosAuth);
-        requestBehavior.clientCertificatePath = metadatas.get(RequestMetadata.ClientCertificatePath);
-        requestBehavior.clientCertificateKeyPath = metadatas.get(RequestMetadata.ClientCertificateKey);
-        requestBehavior.tlsProtocols = metadatas.get(RequestMetadata.TlsVersion);
-        requestBehavior.timeout = this.tryParseInt(metadatas.get(RequestMetadata.Timeout), 40);
+        requestBehavior.enableRedirects = !metadata.has(RequestMetadata.NoRedirect);
+        requestBehavior.enableCertificateValidation = !metadata.has(RequestMetadata.NoCertificateValidation);
+        requestBehavior.useKerberosAuth = metadata.has(RequestMetadata.KerberosAuth);
+        requestBehavior.clientCertificatePath = metadata.get(RequestMetadata.ClientCertificatePath);
+        requestBehavior.clientCertificateKeyPath = metadata.get(RequestMetadata.ClientCertificateKey);
+        requestBehavior.tlsProtocols = metadata.get(RequestMetadata.TlsVersion);
+        requestBehavior.timeout = this.tryParseInt(metadata.get(RequestMetadata.Timeout), 40);
         return requestBehavior;
     }
 
