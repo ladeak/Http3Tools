@@ -103,7 +103,7 @@ internal static class CHttpEngine
             return null;
 
         if (Path.GetExtension(certificatePaths.ClientCertificatePath) == ".pfx")
-            return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath);
+            return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath, X509KeyStorageFlags.EphemeralKeySet);
 
         var clientCertificate = X509Certificate2.CreateFromPemFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath);
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
@@ -113,7 +113,7 @@ internal static class CHttpEngine
 #else
             var exported = clientCertificate.Export(X509ContentType.Pkcs12);
 #endif
-            clientCertificate = X509CertificateLoader.LoadPkcs12(exported, null);
+            clientCertificate = X509CertificateLoader.LoadPkcs12(exported, null, X509KeyStorageFlags.EphemeralKeySet);
         }
         return clientCertificate;
     }
