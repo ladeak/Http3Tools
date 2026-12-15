@@ -117,9 +117,21 @@ export class RequestController {
             this._log.appendLine(`Dependency loaded: ${chttpModule}`);
             const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
             const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
-            const response = await chttpModule.CHttpExt.sendRequestAsync(
-                requestBehavior,
-                requestParameters);
+            const signatureCertificatePath = metadata.get(RequestMetadata.SignatureCertificate);
+            let response: string;
+            if (signatureCertificatePath) {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = signatureCertificatePath;
+                signingCertificate.clientCertificateKeyPath = metadata.get(RequestMetadata.SignatureCertificateKey);
+                response = await chttpModule.CHttpExt.validateResponseAsync(
+                    requestBehavior,
+                    requestParameters,
+                    signingCertificate);
+            } else {
+                response = await chttpModule.CHttpExt.sendRequestAsync(
+                    requestBehavior,
+                    requestParameters);
+            }
 
             if (response == "" || response == "Cancelled") {
                 this._requestStatusEntry.updateStatus("Cancelled");

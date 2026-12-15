@@ -208,7 +208,17 @@ class RequestController {
             this._log.appendLine(`Dependency loaded: ${chttpModule}`);
             const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
             const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
-            const response = await chttpModule.CHttpExt.sendRequestAsync(requestBehavior, requestParameters);
+            const signatureCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate);
+            let response;
+            if (signatureCertificatePath) {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = signatureCertificatePath;
+                signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificateKey);
+                response = await chttpModule.CHttpExt.validateResponseAsync(requestBehavior, requestParameters, signingCertificate);
+            }
+            else {
+                response = await chttpModule.CHttpExt.sendRequestAsync(requestBehavior, requestParameters);
+            }
             if (response == "" || response == "Cancelled") {
                 this._requestStatusEntry.updateStatus("Cancelled");
                 this._log.appendLine('Request cancelled');
@@ -288,6 +298,8 @@ var RequestMetadata;
     RequestMetadata["SharedSocketHandler"] = "shared-sockethandler";
     RequestMetadata["ClientCertificatePath"] = "client-certificate-path";
     RequestMetadata["ClientCertificateKey"] = "client-certificate-key";
+    RequestMetadata["SignatureCertificate"] = "signaturecertificate";
+    RequestMetadata["SignatureCertificateKey"] = "signaturecertificatekey";
     RequestMetadata["TlsVersion"] = "tls";
 })(RequestMetadata || (exports.RequestMetadata = RequestMetadata = {}));
 function fromString(value) {
@@ -4835,7 +4847,7 @@ webpackContext.id = 29;
 /* module decorator */ module = __webpack_require__.nmd(module);
 
 try {
-  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "aee9055bacbca165ca70f4d13cd3cc6d.node"));
+  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "1c449691670ec3c14a6a9311318162ff.node"));
 } catch (error) {
   throw new Error('node-loader:\n' + error);
 }
