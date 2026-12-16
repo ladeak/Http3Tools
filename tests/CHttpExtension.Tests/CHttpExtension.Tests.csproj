@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
-    <PackageReference Include="LaDeak.HttpMessageSigner.AspNetCore" Version="0.4.8" />
+    <PackageReference Include="LaDeak.HttpMessageSigner.AspNetCore" Version="0.4.9" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 ﻿using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using CHttp.Binders;
 using CHttp.Data;
 using CHttp.Http;
@@ -22,7 +23,12 @@ internal static class CHttpSignatureEngine
         var certificate = CHttpEngine.LoadCertificate(certificatePaths);
         ArgumentNullException.ThrowIfNull(certificate);
         var signature = await generator.CreateSampleSignatureFromInputAsync(request, certificate);
-        return signature;
+        StringBuilder sb = new();
+        sb.AppendLine($"signature:{signature}");
+        if (request.Headers.TryGetValues("content-digest", out var contentDigestValue) && contentDigestValue.Count() == 1)
+            sb.AppendLine($"content-digest:{contentDigestValue.Single()}");
+
+        return sb.ToString();
     }
 
     internal static async Task<string> ValidateResponseAsync(

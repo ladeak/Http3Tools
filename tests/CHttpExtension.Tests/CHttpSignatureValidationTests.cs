@@ -1,7 +1,10 @@
 ﻿using System.Net;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using CHttp.Tests;
 using HttpMessageSigner.AspNetCore;
+using HttpMessageSigner.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -64,5 +67,19 @@ public class CHttpSignatureValidationTests
             new() { ClientCertificatePath = "signature-rsa512.pfx", ClientCertificateKeyPath = "testPassword" });
 
         Assert.Contains("Signature: VALID", result);
+    }
+
+    [Fact]
+    public async Task TestSignatureGeneration()
+    {
+        string body = "Hello";
+        List<string> headers = [
+            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa\\\"256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            ];
+        var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+
+        Assert.StartsWith("signature:s0=:", result);
+        Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
     }
 }
