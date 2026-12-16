@@ -47,3 +47,11 @@ GET https://{{baseUrl}} HTTP/3
 GET https://{{baseUrl}}/echo HTTP/2
 
 {{nextRequest}}
+
+###
+# HTTP Message signature validation
+# Validate the response signature from the local TestWebApplication.
+# To do so, please add signature generation to the TestWebApplication project.
+# @signatureCertificate .\folder\ecdsa256.pfx
+# @signatureCertificateKey <optional password>
+GET https://{{baseUrl}}/ HTTP/2

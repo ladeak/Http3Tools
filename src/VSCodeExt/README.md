@@ -80,6 +80,8 @@ Use attributes to change the HTTP request behavior. At the time of writing the f
 - kerberos-auth
 - client-certificate-path
 - client-certificate-key
+- signatureCertificate
+- signatureCertificateKey (optional) - can password or file path
 - tls
 - shared-sockethandler
 
@@ -107,6 +109,18 @@ mTLS or certificate based authentication
 # @client-certificate-path /path/cert.pem
 # @client-certificate-key /path/cert.key
 GET https://{{baseUrl}}/jsonresponse HTTP/2
+```
+
+### Validate signed responses
+
+Add `@signatureCertificate` above a request to validate the response signature using the specified certificate. The request is sent as usual, and the response view includes the signature validation result. If this attribute is omitted, the request uses the regular send behavior.
+
+`@signatureCertificateKey` is optional. Its value may be a key file path or a password; CHttp determines how to use it.
+
+```http
+# @signatureCertificate /path/to/verification-certificate.pfx
+# @signatureCertificateKey certificate-password-or-key-path
+GET https://localhost:5001/ HTTP/2
 ```
 
 ## Performance Measurements
