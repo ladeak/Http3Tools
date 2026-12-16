@@ -22,7 +22,7 @@ public class CHttpSignatureValidationTests
                     options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
                     options.Components.Add("content-digest");
                     options.KeyId = "ecdsa256.pfx";
-                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
                 });
             }, configureApp: app =>
             {
@@ -33,7 +33,7 @@ public class CHttpSignatureValidationTests
 
         var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
             new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
-            new() { ClientCertificatePath = "ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
 
         Assert.Contains("Signature: VALID", result);
     }
@@ -50,7 +50,7 @@ public class CHttpSignatureValidationTests
                     options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
                     options.Components.Add("content-digest");
                     options.KeyId = "rsa512.pfx";
-                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("rsa512.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-rsa512.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
                 });
             }, configureApp: app =>
             {
@@ -61,7 +61,7 @@ public class CHttpSignatureValidationTests
 
         var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
             new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
-            new() { ClientCertificatePath = "rsa512.pfx", ClientCertificateKeyPath = "testPassword" });
+            new() { ClientCertificatePath = "signature-rsa512.pfx", ClientCertificateKeyPath = "testPassword" });
 
         Assert.Contains("Signature: VALID", result);
     }
