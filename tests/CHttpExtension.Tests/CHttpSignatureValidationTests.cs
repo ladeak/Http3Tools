@@ -1,0 +1,68 @@
+﻿using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using CHttp.Tests;
+using HttpMessageSigner.AspNetCore;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+
+namespace CHttpExtension.Tests;
+
+public class CHttpSignatureValidationTests
+{
+    [Fact]
+    public async Task ECDsaTest()
+    {
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+            services =>
+            {
+                services.AddSignatureGenerator(options =>
+                {
+                    options.Algorithm = "ecdsa-p256-sha256";
+                    options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
+                    options.Components.Add("content-digest");
+                    options.KeyId = "ecdsa256.pfx";
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                });
+            }, configureApp: app =>
+            {
+                app.UseSignatureGeneration();
+                app.MapGet("/", async context => await context.Response.WriteAsync("test"));
+            });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
+            new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
+            new() { ClientCertificatePath = "ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+
+        Assert.Contains("Signature: VALID", result);
+    }
+
+    [Fact]
+    public async Task RsaTest()
+    {
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+            services =>
+            {
+                services.AddSignatureGenerator(options =>
+                {
+                    options.Algorithm = "rsa-pss-sha512";
+                    options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
+                    options.Components.Add("content-digest");
+                    options.KeyId = "rsa512.pfx";
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("rsa512.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                });
+            }, configureApp: app =>
+            {
+                app.UseSignatureGeneration();
+                app.MapGet("/", async context => await context.Response.WriteAsync("test"));
+            });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
+            new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
+            new() { ClientCertificatePath = "rsa512.pfx", ClientCertificateKeyPath = "testPassword" });
+
+        Assert.Contains("Signature: VALID", result);
+    }
+}

@@ -32,6 +32,7 @@ jobs:
       run: |
         dotnet test ./tests/CHttp.Tests --no-build -c ${{ env.CONFIGURATION }}
         dotnet test ./tests/CHttpExecutor.Tests --no-build -c ${{ env.CONFIGURATION }}
+        dotnet test ./tests/CHttpExtension.Tests --no-build -c ${{ env.CONFIGURATION }}
         dotnet test ./tests/TestWebApplication.Tests --no-build -c ${{ env.CONFIGURATION }}
         dotnet test ./tests/CHttp.Api.Tests --no-build -c ${{ env.CONFIGURATION }}
         dotnet test ./tests/CHttpServer.Tests --no-build -c ${{ env.CONFIGURATION }}

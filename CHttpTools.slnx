@@ -13,6 +13,7 @@
   <Project Path="tests/CHttp.Benchmarks/CHttp.Benchmarks.csproj" />
   <Project Path="tests/CHttp.Tests/CHttp.Tests.csproj" />
   <Project Path="tests/CHttpExecutor.Tests/CHttpExecutor.Tests.csproj" />
+  <Project Path="tests/CHttpExtension.Tests/CHttpExtension.Tests.csproj" Id="9fd8bcea-35b8-41d0-8b94-e27899df0921" />
   <Project Path="tests/TestWebApplication.Tests/TestWebApplication.Tests.csproj" />
   <Project Path="tests/TestWebApplication/TestWebApplication.csproj" />
 </Solution>
