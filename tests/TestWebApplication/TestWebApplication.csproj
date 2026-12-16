@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LaDeak.HttpMessageSigner.AspNetCore" Version="0.4.6" />
+    <PackageReference Include="LaDeak.HttpMessageSigner.AspNetCore" Version="0.4.8" />
   </ItemGroup>
 
   <ItemGroup>
