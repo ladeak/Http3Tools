@@ -1,5 +1,3 @@
-using System.Security.Cryptography.X509Certificates;
-using HttpMessageSigner.AspNetCore;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 
@@ -13,18 +11,8 @@ builder.WebHost.UseKestrel(kestrel =>
 	});
 });
 builder.Services.AddHttpClient();
-builder.Services.AddSignatureGenerator(options =>
-{
-    options.Algorithm = "ecdsa-p256-sha256";
-    options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
-    options.Components.Add("content-digest");
-    options.OptionalComponents.Add("x-custom");
-    options.KeyId = "ecdsa256.pfx";
-    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
-});
 
 var app = builder.Build();
-app.UseSignatureGeneration();
 app.MapGet("/", async context =>
 {
 	context.Response.Headers.TryAdd("x-custom", new Microsoft.Extensions.Primitives.StringValues("test"));
