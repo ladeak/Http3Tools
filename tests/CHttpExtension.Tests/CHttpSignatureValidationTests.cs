@@ -74,7 +74,7 @@ public class CHttpSignatureValidationTests
     {
         string body = "Hello";
         List<string> headers = [
-            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa\\\"256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
             ];
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
             new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });

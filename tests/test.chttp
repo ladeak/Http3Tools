@@ -52,6 +52,16 @@ GET https://{{baseUrl}}/echo HTTP/2
 # HTTP Message signature validation
 # Validate the response signature from the local TestWebApplication.
 # To do so, please add signature generation to the TestWebApplication project.
-# @signatureCertificate .\folder\ecdsa256.pfx
-# @signatureCertificateKey <optional password>
+# @signature-certificate .\folder\ecdsa256.pfx
+# @signature-certificate-key <optional password>
 GET https://{{baseUrl}}/ HTTP/2
+
+###
+# HTTP Message signature generation
+# @signature-gen-certificate D:\repos\CHttpTools\tests\CHttpExtension.Tests\signature-ecdsa256.pfx
+# @signature-gen-certificate-key testPassword
+POST https://{{baseUrl}}/ HTTP/2
+Signature-Input:sig=("content-digest" "@path" );keyid="test-key";alg="ecdsa-p256-sha256"
+Content-Digest: sha-256
+
+{"data":"hello world"}

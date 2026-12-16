@@ -11,8 +11,10 @@ export enum RequestMetadata {
     SharedSocketHandler = 'shared-sockethandler',
     ClientCertificatePath = 'client-certificate-path',
     ClientCertificateKey = 'client-certificate-key',
-    SignatureCertificate = 'signaturecertificate',
-    SignatureCertificateKey = 'signaturecertificatekey',
+    SignatureGenCertificate = 'signature-gen-certificate',
+    SignatureGenCertificateKey = 'signature-gen-certificate-key',
+    SignatureCertificate = 'signature-certificate',
+    SignatureCertificateKey = 'signature-certificate-key',
     TlsVersion = 'tls',
 }
 

@@ -80,8 +80,10 @@ Use attributes to change the HTTP request behavior. At the time of writing the f
 - kerberos-auth
 - client-certificate-path
 - client-certificate-key
-- signatureCertificate
-- signatureCertificateKey (optional) - can password or file path
+- signature-gen-certificate
+- signature-gen-certificate-key
+- signature-certificate
+- signature-certificate-key (optional) - can password or file path
 - tls
 - shared-sockethandler
 
@@ -109,18 +111,6 @@ mTLS or certificate based authentication
 # @client-certificate-path /path/cert.pem
 # @client-certificate-key /path/cert.key
 GET https://{{baseUrl}}/jsonresponse HTTP/2
-```
-
-### Validate signed responses
-
-Add `@signatureCertificate` above a request to validate the response signature using the specified certificate. The request is sent as usual, and the response view includes the signature validation result. If this attribute is omitted, the request uses the regular send behavior.
-
-`@signatureCertificateKey` is optional. Its value may be a key file path or a password; CHttp determines how to use it.
-
-```http
-# @signatureCertificate /path/to/verification-certificate.pfx
-# @signatureCertificateKey certificate-password-or-key-path
-GET https://localhost:5001/ HTTP/2
 ```
 
 ## Performance Measurements
@@ -241,6 +231,36 @@ HTTP status codes:
 *Warning: session files contain different urls: https://localhost:5001/,https://localhost:5001/post
 ------------------------------------------------------------------------
 ```
+
+### Validate signed responses
+
+Add `@signature-certificate` above a request to validate the response signature using the specified certificate. The request is sent as usual, and the response view includes the signature validation result. If this attribute is omitted, the request uses the regular send behavior.
+
+`@signature-certificate-key` is optional. Its value may be a key file path or a password; CHttp determines how to use it.
+
+```http
+# @signature-certificate /path/to/verification-certificate.pfx
+# @signature-certificate-key certificate-password-or-key-path
+GET https://localhost:5001/ HTTP/2
+```
+
+### Generate signed responses
+
+To generate a request signature, set both `@signature-gen-certificate` and `@signature-gen-certificate-key`. The certificate must contain a private key. The key value can be a key-file path or password. Include the `Signature-Input` and `Content-Digest` headers describing the signature to generate:
+
+```http
+###
+# HTTP Message signature generation
+# @signature-gen-certificate /path/to/signing-certificate.pfx
+# @signature-gen-certificate-key certificate-password-or-key-path
+POST https://{{baseUrl}}/ HTTP/2
+Signature-Input:sig=("content-digest" "@path" );keyid="test-key";alg="ecdsa-p256-sha256"
+Content-Digest: sha-256
+
+{"data":"hello world"}
+```
+
+When both generation attributes are present, CHttp generates the signature and includes the signature result in the displayed response. If either attribute is missing, the request follows the regular send or response-validation behavior.
 
 ## Installation on Linux - Troubleshooting
 

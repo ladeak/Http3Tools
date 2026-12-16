@@ -13,6 +13,11 @@ import * as vscode from 'vscode';
 import type { HttpRequestBehavior, HttpRequestParameters } from '../chttp-win32-x64/CHttpExtension';
 
 type CHttpExtensionModule = typeof import('../chttp-win32-x64/CHttpExtension');
+type RequestSender = (
+    chttpModule: CHttpExtensionModule,
+    requestBehavior: HttpRequestBehavior,
+    requestParameters: HttpRequestParameters,
+) => Promise<string>;
 
 export class RequestController {
     private _requestStatusEntry: RequestStatusEntry;
@@ -48,10 +53,28 @@ export class RequestController {
             }
         }
 
-        if (metadata.has(RequestMetadata.ClientsCount) || metadata.has(RequestMetadata.ClientsCount))
+        if (metadata.has(RequestMetadata.ClientsCount) || metadata.has(RequestMetadata.RequestCount))
             await this.performanceMeasurementRequest(selectedRequest);
+        else if (metadata.get(RequestMetadata.SignatureGenCertificate) && metadata.get(RequestMetadata.SignatureGenCertificateKey))
+            await this.sendRequest(selectedRequest, document, (chttpModule, _requestBehavior, requestParameters) => {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = metadata.get(RequestMetadata.SignatureGenCertificate);
+                signingCertificate.clientCertificateKeyPath = metadata.get(RequestMetadata.SignatureGenCertificateKey);
+                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate);
+            });
+        else if (metadata.get(RequestMetadata.SignatureCertificate))
+            await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = metadata.get(RequestMetadata.SignatureCertificate);
+                signingCertificate.clientCertificateKeyPath = metadata.get(RequestMetadata.SignatureCertificateKey);
+                return chttpModule.CHttpExt.validateResponseAsync(
+                    requestBehavior,
+                    requestParameters,
+                    signingCertificate);
+            });
         else
-            await this.sendRequest(selectedRequest, document);
+            await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) =>
+                chttpModule.CHttpExt.sendRequestAsync(requestBehavior, requestParameters));
     }
 
     public async performanceMeasurementRequest(selectedRequest: SelectedRequest) {
@@ -102,7 +125,7 @@ export class RequestController {
         });
     }
 
-    public async sendRequest(selectedRequest: SelectedRequest, document: TextDocument) {
+    private async sendRequest(selectedRequest: SelectedRequest, document: TextDocument, send: RequestSender) {
 
         const { text, metadatas: metadata } = selectedRequest;
         const name = metadata.get(RequestMetadata.Name);
@@ -117,21 +140,7 @@ export class RequestController {
             this._log.appendLine(`Dependency loaded: ${chttpModule}`);
             const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
             const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
-            const signatureCertificatePath = metadata.get(RequestMetadata.SignatureCertificate);
-            let response: string;
-            if (signatureCertificatePath) {
-                const signingCertificate = new chttpModule.CertificatePaths();
-                signingCertificate.clientCertificatePath = signatureCertificatePath;
-                signingCertificate.clientCertificateKeyPath = metadata.get(RequestMetadata.SignatureCertificateKey);
-                response = await chttpModule.CHttpExt.validateResponseAsync(
-                    requestBehavior,
-                    requestParameters,
-                    signingCertificate);
-            } else {
-                response = await chttpModule.CHttpExt.sendRequestAsync(
-                    requestBehavior,
-                    requestParameters);
-            }
+            const response = await send(chttpModule, requestBehavior, requestParameters);
 
             if (response == "" || response == "Cancelled") {
                 this._requestStatusEntry.updateStatus("Cancelled");

@@ -15,7 +15,9 @@ suite('Extension Test Suite', () => {
 	});
 
 	test('Signature certificate metadata is recognized case-insensitively', () => {
-		assert.strictEqual(fromString('signatureCertificate'), RequestMetadata.SignatureCertificate);
-		assert.strictEqual(fromString('signatureCertificateKey'), RequestMetadata.SignatureCertificateKey);
+		assert.strictEqual(fromString('signature-certificate'), RequestMetadata.SignatureCertificate);
+		assert.strictEqual(fromString('signature-certificate-key'), RequestMetadata.SignatureCertificateKey);
+		assert.strictEqual(fromString('signature-gen-certificate'), RequestMetadata.SignatureGenCertificate);
+		assert.strictEqual(fromString('signature-gen-certificate-key'), RequestMetadata.SignatureGenCertificateKey);
 	});
 });

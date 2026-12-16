@@ -156,10 +156,24 @@ class RequestController {
                 return;
             }
         }
-        if (metadata.has(requestMetadata_1.RequestMetadata.ClientsCount) || metadata.has(requestMetadata_1.RequestMetadata.ClientsCount))
+        if (metadata.has(requestMetadata_1.RequestMetadata.ClientsCount) || metadata.has(requestMetadata_1.RequestMetadata.RequestCount))
             await this.performanceMeasurementRequest(selectedRequest);
+        else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate) && metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey))
+            await this.sendRequest(selectedRequest, document, (chttpModule, _requestBehavior, requestParameters) => {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate);
+                signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey);
+                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate);
+            });
+        else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate))
+            await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => {
+                const signingCertificate = new chttpModule.CertificatePaths();
+                signingCertificate.clientCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate);
+                signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificateKey);
+                return chttpModule.CHttpExt.validateResponseAsync(requestBehavior, requestParameters, signingCertificate);
+            });
         else
-            await this.sendRequest(selectedRequest, document);
+            await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => chttpModule.CHttpExt.sendRequestAsync(requestBehavior, requestParameters));
     }
     async performanceMeasurementRequest(selectedRequest) {
         const { text, metadatas: metadata } = selectedRequest;
@@ -196,7 +210,7 @@ class RequestController {
             }
         });
     }
-    async sendRequest(selectedRequest, document) {
+    async sendRequest(selectedRequest, document, send) {
         const { text, metadatas: metadata } = selectedRequest;
         const name = metadata.get(requestMetadata_1.RequestMetadata.Name);
         // parse http request
@@ -208,17 +222,7 @@ class RequestController {
             this._log.appendLine(`Dependency loaded: ${chttpModule}`);
             const requestBehavior = this.createRequestBehavior(chttpModule, metadata);
             const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
-            const signatureCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate);
-            let response;
-            if (signatureCertificatePath) {
-                const signingCertificate = new chttpModule.CertificatePaths();
-                signingCertificate.clientCertificatePath = signatureCertificatePath;
-                signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificateKey);
-                response = await chttpModule.CHttpExt.validateResponseAsync(requestBehavior, requestParameters, signingCertificate);
-            }
-            else {
-                response = await chttpModule.CHttpExt.sendRequestAsync(requestBehavior, requestParameters);
-            }
+            const response = await send(chttpModule, requestBehavior, requestParameters);
             if (response == "" || response == "Cancelled") {
                 this._requestStatusEntry.updateStatus("Cancelled");
                 this._log.appendLine('Request cancelled');
@@ -298,6 +302,8 @@ var RequestMetadata;
     RequestMetadata["SharedSocketHandler"] = "shared-sockethandler";
     RequestMetadata["ClientCertificatePath"] = "client-certificate-path";
     RequestMetadata["ClientCertificateKey"] = "client-certificate-key";
+    RequestMetadata["SignatureGenCertificate"] = "signaturegencertificate";
+    RequestMetadata["SignatureGenCertificateKey"] = "signaturegencertificatekey";
     RequestMetadata["SignatureCertificate"] = "signaturecertificate";
     RequestMetadata["SignatureCertificateKey"] = "signaturecertificatekey";
     RequestMetadata["TlsVersion"] = "tls";
@@ -4847,7 +4853,7 @@ webpackContext.id = 29;
 /* module decorator */ module = __webpack_require__.nmd(module);
 
 try {
-  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "9bf1a6140d7e65172aed3c8f05b08082.node"));
+  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "14d90477299c8310b3d194c12147a7d0.node"));
 } catch (error) {
   throw new Error('node-loader:\n' + error);
 }
