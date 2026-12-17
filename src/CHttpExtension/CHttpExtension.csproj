@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LaDeak.HttpMessageSigner.Core" Version="0.4.9" />
+    <PackageReference Include="LaDeak.HttpMessageSigner.Core" Version="0.4.10" />
     <PackageReference Include="Microsoft.JavaScript.NodeApi" Version="0.9.47" />
     <PackageReference Include="Microsoft.JavaScript.NodeApi.Generator" Version="0.9.47" />
   </ItemGroup>

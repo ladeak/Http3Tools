@@ -4,7 +4,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using CHttp.Tests;
 using HttpMessageSigner.AspNetCore;
-using HttpMessageSigner.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -22,7 +21,7 @@ public class CHttpSignatureValidationTests
                 services.AddSignatureGenerator(options =>
                 {
                     options.Algorithm = "ecdsa-p256-sha256";
-                    options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
+                    options.ContentDigestHashAlgorithm = HashAlgorithmName.SHA256;
                     options.Components.Add("content-digest");
                     options.KeyId = "ecdsa256.pfx";
                     options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
@@ -81,5 +80,6 @@ public class CHttpSignatureValidationTests
 
         Assert.StartsWith("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
+        Assert.Contains("SignatureBase", result);
     }
 }

@@ -22,11 +22,13 @@ internal static class CHttpSignatureEngine
 
         var certificate = CHttpEngine.LoadCertificate(certificatePaths);
         ArgumentNullException.ThrowIfNull(certificate);
-        var signature = await generator.CreateSampleSignatureFromInputAsync(request, certificate);
+        var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate);
         StringBuilder sb = new();
-        sb.AppendLine($"signature:{signature}");
-        if (request.Headers.TryGetValues("content-digest", out var contentDigestValue) && contentDigestValue.Count() == 1)
-            sb.AppendLine($"content-digest:{contentDigestValue.Single()}");
+        sb.AppendLine($"signature:{sampleSignatureResult.Signature}");
+        sb.AppendLine($"content-digest:{sampleSignatureResult.ContentDigest}");
+        sb.AppendLine();
+        sb.AppendLine("SignatureBase");
+        sb.AppendLine(sampleSignatureResult.SignatureBase);
 
         return sb.ToString();
     }
