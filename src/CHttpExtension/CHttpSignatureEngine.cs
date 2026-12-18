@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography.X509Certificates;
+﻿using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using CHttp.Binders;
 using CHttp.Data;
@@ -10,7 +11,7 @@ namespace CHttpExtension;
 
 internal static class CHttpSignatureEngine
 {
-    internal static async Task<string> SignRequestAsync(ParsedHttpRequestParameters requestParameters, CertificatePaths certificatePaths)
+    internal static async Task<string> SignRequestAsync(ParsedHttpRequestParameters requestParameters, CertificatePaths certificatePaths, HashAlgorithmName? contentDigestHashAlgorithmName = null)
     {
         var generator = new SampleSignatureGenerator();
         var request = new HttpRequestMessage(new HttpMethod(requestParameters.Method), new Uri(requestParameters.Uri, UriKind.Absolute));
@@ -22,7 +23,7 @@ internal static class CHttpSignatureEngine
 
         var certificate = CHttpEngine.LoadCertificate(certificatePaths);
         ArgumentNullException.ThrowIfNull(certificate);
-        var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate);
+        var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate, contentDigestHashAlgorithmName);
         StringBuilder sb = new();
         sb.AppendLine($"signature:{sampleSignatureResult.Signature}");
         sb.AppendLine($"content-digest:{sampleSignatureResult.ContentDigest}");

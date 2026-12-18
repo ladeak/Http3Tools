@@ -76,7 +76,7 @@ public class CHttpSignatureValidationTests
             "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
             ];
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
-            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, HashAlgorithmName.SHA256);
 
         Assert.StartsWith("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
