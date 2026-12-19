@@ -81,7 +81,8 @@ public class CHttpSignatureValidationTests
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
             new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
 
-        Assert.StartsWith("signature:s0=:", result);
+        Assert.StartsWith("Status: Done", result);
+        Assert.Contains("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
         Assert.Contains("SignatureBase", result);
     }
@@ -99,7 +100,8 @@ public class CHttpSignatureValidationTests
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
             new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
 
-        Assert.StartsWith("signature:s0=:", result);
+        Assert.StartsWith("Status: Done", result);
+        Assert.Contains("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-512=:{Convert.ToBase64String(SHA512.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
         Assert.Contains("SignatureBase", result);
     }
@@ -130,7 +132,8 @@ public class CHttpSignatureValidationTests
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
             new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
 
-        Assert.StartsWith("signature:s0=:", result);
+        Assert.StartsWith("Status: Done", result);
+        Assert.Contains("signature:s0=:", result);
         Assert.Contains($"content-digest:{Environment.NewLine}", result);
         Assert.Contains("SignatureBase", result);
     }
