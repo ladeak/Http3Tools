@@ -11,7 +11,7 @@ namespace CHttpExtension;
 
 internal static class CHttpSignatureEngine
 {
-    internal static async Task<string> SignRequestAsync(ParsedHttpRequestParameters requestParameters, CertificatePaths certificatePaths, HashAlgorithmName? contentDigestHashAlgorithmName = null)
+    internal static async Task<string> SignRequestAsync(ParsedHttpRequestParameters requestParameters, CertificatePaths certificatePaths, string? contentDigestHashName)
     {
         var generator = new SampleSignatureGenerator();
         var request = new HttpRequestMessage(new HttpMethod(requestParameters.Method), new Uri(requestParameters.Uri, UriKind.Absolute));
@@ -23,7 +23,8 @@ internal static class CHttpSignatureEngine
 
         var certificate = CHttpEngine.LoadCertificate(certificatePaths);
         ArgumentNullException.ThrowIfNull(certificate);
-        var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate, contentDigestHashAlgorithmName);
+
+        var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate, ParseContentDigestHash(contentDigestHashName));
         StringBuilder sb = new();
         sb.AppendLine($"signature:{sampleSignatureResult.Signature}");
         sb.AppendLine($"content-digest:{sampleSignatureResult.ContentDigest}");
@@ -68,6 +69,20 @@ internal static class CHttpSignatureEngine
         await cookieContainer.SaveAsync();
 
         return console.Text;
+    }
+
+    private static HashAlgorithmName? ParseContentDigestHash(string? contentDigestHashName)
+    {
+        if (contentDigestHashName == null)
+            return null;
+        var input = contentDigestHashName.AsSpan().Trim();
+        if (input.IsEmpty)
+            return null;
+        if (input.Equals("sha-256", StringComparison.OrdinalIgnoreCase) || input.Equals("sha256", StringComparison.OrdinalIgnoreCase))
+            return HashAlgorithmName.SHA256;
+        else if (input.Equals("sha-512", StringComparison.OrdinalIgnoreCase) || input.Equals("sha512", StringComparison.OrdinalIgnoreCase))
+            return HashAlgorithmName.SHA512;
+        throw new ArgumentException("Supported Content-Digest hash algorithms: sha-256, sha-512");
     }
 }
 

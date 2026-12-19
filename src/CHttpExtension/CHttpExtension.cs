@@ -1,4 +1,5 @@
 ﻿using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using Microsoft.JavaScript.NodeApi;
 
 namespace CHttpExtension;
@@ -73,7 +74,8 @@ public static class CHttpExt
     [SupportedOSPlatform("linux")]
     public static async Task<string> SignRequestAsync(
         HttpRequestParameters requestParameters,
-        CertificatePaths signingCertificate)
+        CertificatePaths signingCertificate,
+        string? contentDigestHashName)
     {
         var parsedRequestParameters = ParsedHttpRequestParameters.Parse(requestParameters);
         CancellationTokenSource.Cancel();
@@ -82,7 +84,7 @@ public static class CHttpExt
         try
         {
             CancellationTokenSource = new();
-            return await CHttpSignatureEngine.SignRequestAsync(parsedRequestParameters, signingCertificate);
+            return await CHttpSignatureEngine.SignRequestAsync(parsedRequestParameters, signingCertificate, contentDigestHashName);
         }
         finally
         {

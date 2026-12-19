@@ -68,18 +68,70 @@ public class CHttpSignatureValidationTests
         Assert.Contains("Signature: VALID", result);
     }
 
-    [Fact]
-    public async Task TestSignatureGeneration()
+    [Theory]
+    [InlineData("sha256")]
+    [InlineData("SHA-256")]
+    [InlineData("SHa256")]
+    public async Task TestSignatureGeneration_SHA256(string contentDigestHash)
     {
         string body = "Hello";
         List<string> headers = [
             "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
             ];
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
-            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, HashAlgorithmName.SHA256);
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
 
         Assert.StartsWith("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
+        Assert.Contains("SignatureBase", result);
+    }
+
+    [Theory]
+    [InlineData("sha512")]
+    [InlineData("SHA-512")]
+    [InlineData("SHa512")]
+    public async Task TestSignatureGeneration_SHA512(string contentDigestHash)
+    {
+        string body = "Hello";
+        List<string> headers = [
+            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            ];
+        var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
+
+        Assert.StartsWith("signature:s0=:", result);
+        Assert.Contains($"content-digest:sha-512=:{Convert.ToBase64String(SHA512.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
+        Assert.Contains("SignatureBase", result);
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("SHA-2-512")]
+    public async Task TestSignatureGeneration_InvalidInput(string contentDigestHash)
+    {
+        string body = "Hello";
+        List<string> headers = [
+            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            ];
+        await Assert.ThrowsAsync<ArgumentException>(() => CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task TestSignatureGeneration_NullInput(string? contentDigestHash)
+    {
+        string body = "Hello";
+        List<string> headers = [
+            "signature-input:s0=();keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            ];
+        var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
+
+        Assert.StartsWith("signature:s0=:", result);
+        Assert.Contains($"content-digest:{Environment.NewLine}", result);
         Assert.Contains("SignatureBase", result);
     }
 }

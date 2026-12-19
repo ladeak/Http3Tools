@@ -61,13 +61,15 @@ GET https://{{baseUrl}}/ HTTP/2
 # HTTP Message signature generation
 # @signature-gen-certificate D:\repos\CHttpTools\tests\CHttpExtension.Tests\signature-ecdsa256.pfx
 # @signature-gen-certificate-key testPassword
+# @content-digest-hash sha-512
 POST https://{{baseUrl}}/ HTTP/2
 Signature-Input:sig=("content-digest" "@path" );keyid="test-key";alg="ecdsa-p256-sha256"
-Content-Digest: sha-256
-Signature: {{cd}}
+Content-Digest: {{cd}}
+Signature: {{signature}}
 
 {"data":"hello world"}
 
 ###
-@cd = {{signatureGeneration.response.headers.Signature}}
+@signature = {{signatureGeneration.response.headers.Signature}}
+@cd = {{signatureGeneration.response.headers.Content-Digest}}
 ###
