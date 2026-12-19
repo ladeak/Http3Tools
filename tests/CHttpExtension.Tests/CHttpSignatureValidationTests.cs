@@ -41,6 +41,35 @@ public class CHttpSignatureValidationTests
     }
 
     [Fact]
+    public async Task Advanced_ECDsaTest()
+    {
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+            services =>
+            {
+                services.AddSignatureGenerator(x =>
+                {
+                    x.Algorithm = "ecdsa-p256-sha256";
+                    x.Components = ["@method", "@path", "@authority", "@scheme", "@status", "Content-Digest"];
+                    x.IncludeCreated = true;
+                    x.ContentDigestHashAlgorithm = HashAlgorithmName.SHA256;
+                    x.KeyId = "ecdsa256";
+                    x.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                });
+            }, configureApp: app =>
+            {
+                app.UseSignatureGeneration();
+                app.MapGet("/", async context => await context.Response.WriteAsync("test"));
+            });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
+            new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+
+        Assert.Contains("Signature: VALID", result);
+    }
+
+    [Fact]
     public async Task RsaTest()
     {
         using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
@@ -49,7 +78,7 @@ public class CHttpSignatureValidationTests
                 services.AddSignatureGenerator(options =>
                 {
                     options.Algorithm = "rsa-pss-sha512";
-                    options.ContentDigestHashAlgorithm = System.Security.Cryptography.HashAlgorithmName.SHA256;
+                    options.ContentDigestHashAlgorithm = HashAlgorithmName.SHA256;
                     options.Components.Add("content-digest");
                     options.KeyId = "rsa512.pfx";
                     options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-rsa512.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
@@ -76,7 +105,7 @@ public class CHttpSignatureValidationTests
     {
         string body = "Hello";
         List<string> headers = [
-            "signature-input:s0=(\"content-digest\" );keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            "signature-input:s0=(\"content-digest\" \"@path\" \"@authority\");keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
             ];
         var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, headers, body),
             new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, contentDigestHash);
@@ -85,6 +114,7 @@ public class CHttpSignatureValidationTests
         Assert.Contains("signature:s0=:", result);
         Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:", result);
         Assert.Contains("SignatureBase", result);
+        Assert.Contains("\"@authority\": localhost:5201", result);
     }
 
     [Theory]
