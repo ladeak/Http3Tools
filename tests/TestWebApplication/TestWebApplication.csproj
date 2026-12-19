@@ -8,5 +8,9 @@
     <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LaDeak.HttpMessageSigner.AspNetCore" Version="0.4.12" />
+  </ItemGroup>
   
 </Project>
