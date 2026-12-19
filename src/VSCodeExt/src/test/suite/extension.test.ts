@@ -19,5 +19,6 @@ suite('Extension Test Suite', () => {
 		assert.strictEqual(fromString('signature-certificate-key'), RequestMetadata.SignatureCertificateKey);
 		assert.strictEqual(fromString('signature-gen-certificate'), RequestMetadata.SignatureGenCertificate);
 		assert.strictEqual(fromString('signature-gen-certificate-key'), RequestMetadata.SignatureGenCertificateKey);
+		assert.strictEqual(fromString('content-digest-hash'), RequestMetadata.SignatureGenContentDigestHash);
 	});
 });

@@ -3,7 +3,6 @@
 /* eslint-disable */
 
 import './System.Runtime';
-import './System.Security.Cryptography';
 
 
 export class CertificatePaths {
@@ -40,7 +39,7 @@ export namespace CHttpExt {
 	export function signRequestAsync(
 		requestParameters: HttpRequestParameters,
 		signingCertificate: CertificatePaths,
-		contentDigestHashName: HashAlgorithmName | undefined,
+		contentDigestHashName: string | undefined,
 	): Promise<string>;
 
 	export function validateResponseAsync(

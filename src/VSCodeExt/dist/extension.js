@@ -158,13 +158,15 @@ class RequestController {
         }
         if (metadata.has(requestMetadata_1.RequestMetadata.ClientsCount) || metadata.has(requestMetadata_1.RequestMetadata.RequestCount))
             await this.performanceMeasurementRequest(selectedRequest);
-        else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate) && metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey))
+        else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate) && metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey)) {
+            const contentDigestHash = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenContentDigestHash);
             await this.sendRequest(selectedRequest, document, (chttpModule, _requestBehavior, requestParameters) => {
                 const signingCertificate = new chttpModule.CertificatePaths();
                 signingCertificate.clientCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate);
                 signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey);
-                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate);
+                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate, contentDigestHash);
             });
+        }
         else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate))
             await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => {
                 const signingCertificate = new chttpModule.CertificatePaths();
@@ -302,10 +304,11 @@ var RequestMetadata;
     RequestMetadata["SharedSocketHandler"] = "shared-sockethandler";
     RequestMetadata["ClientCertificatePath"] = "client-certificate-path";
     RequestMetadata["ClientCertificateKey"] = "client-certificate-key";
-    RequestMetadata["SignatureGenCertificate"] = "signaturegencertificate";
-    RequestMetadata["SignatureGenCertificateKey"] = "signaturegencertificatekey";
-    RequestMetadata["SignatureCertificate"] = "signaturecertificate";
-    RequestMetadata["SignatureCertificateKey"] = "signaturecertificatekey";
+    RequestMetadata["SignatureGenCertificate"] = "signature-gen-certificate";
+    RequestMetadata["SignatureGenCertificateKey"] = "signature-gen-certificate-key";
+    RequestMetadata["SignatureGenContentDigestHash"] = "content-digest-hash";
+    RequestMetadata["SignatureCertificate"] = "signature-certificate";
+    RequestMetadata["SignatureCertificateKey"] = "signature-certificate-key";
     RequestMetadata["TlsVersion"] = "tls";
 })(RequestMetadata || (exports.RequestMetadata = RequestMetadata = {}));
 function fromString(value) {
@@ -4853,7 +4856,7 @@ webpackContext.id = 29;
 /* module decorator */ module = __webpack_require__.nmd(module);
 
 try {
-  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "14d90477299c8310b3d194c12147a7d0.node"));
+  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "4639717753a69a8899cd3b5aeed9204b.node"));
 } catch (error) {
   throw new Error('node-loader:\n' + error);
 }

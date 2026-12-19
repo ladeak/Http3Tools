@@ -82,6 +82,7 @@ Use attributes to change the HTTP request behavior. At the time of writing the f
 - client-certificate-key
 - signature-gen-certificate
 - signature-gen-certificate-key
+- content-digest-hash (optional: sha-256 or sha-512)
 - signature-certificate
 - signature-certificate-key (optional) - can password or file path
 - tls
@@ -250,17 +251,25 @@ To generate a request signature, set both `@signature-gen-certificate` and `@sig
 
 ```http
 ###
+# @name signatureGeneration
 # HTTP Message signature generation
 # @signature-gen-certificate /path/to/signing-certificate.pfx
 # @signature-gen-certificate-key certificate-password-or-key-path
+# @content-digest-hash sha-512
 POST https://{{baseUrl}}/ HTTP/2
 Signature-Input:sig=("content-digest" "@path" );keyid="test-key";alg="ecdsa-p256-sha256"
-Content-Digest: sha-256
+Content-Digest: {{cd}}
+Signature: {{signature}}
 
 {"data":"hello world"}
+
+###
+@signature = {{signatureGeneration.response.headers.Signature}}
+@cd = {{signatureGeneration.response.headers.Content-Digest}}
+###
 ```
 
-When both generation attributes are present, CHttp generates the signature and includes the signature result in the displayed response. If either attribute is missing, the request follows the regular send or response-validation behavior.
+When both generation attributes are present, CHttp generates the signature and includes the signature result in the displayed response. The optional `@content-digest-hash` value (`sha-256` or `sha-512`) is passed to CHttpExt unchanged; if omitted, `null` is passed. If either certificate attribute is missing, the request follows the regular send or response-validation behavior.
 
 ## Installation on Linux - Troubleshooting
 

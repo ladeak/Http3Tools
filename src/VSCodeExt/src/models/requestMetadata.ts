@@ -13,6 +13,7 @@ export enum RequestMetadata {
     ClientCertificateKey = 'client-certificate-key',
     SignatureGenCertificate = 'signature-gen-certificate',
     SignatureGenCertificateKey = 'signature-gen-certificate-key',
+    SignatureGenContentDigestHash = 'content-digest-hash',
     SignatureCertificate = 'signature-certificate',
     SignatureCertificateKey = 'signature-certificate-key',
     TlsVersion = 'tls',
