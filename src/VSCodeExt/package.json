@@ -46,6 +46,11 @@
         "category": "CHttp"
       },
       {
+        "command": "LaDeak-CHttp.sampleSignature",
+        "title": "Sample Signature",
+        "category": "CHttp"
+      },
+      {
         "command": "LaDeak-CHttp.cancelRequest",
         "title": "Cancel Request",
         "category": "CHttp"

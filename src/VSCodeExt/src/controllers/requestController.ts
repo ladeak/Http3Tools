@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import type { HttpRequestBehavior, HttpRequestParameters } from '../chttp-win32-x64/CHttpExtension';
 
-type CHttpExtensionModule = typeof import('../chttp-win32-x64/CHttpExtension');
+export type CHttpExtensionModule = typeof import('../chttp-win32-x64/CHttpExtension');
 type RequestSender = (
     chttpModule: CHttpExtensionModule,
     requestBehavior: HttpRequestBehavior,
@@ -55,15 +55,7 @@ export class RequestController {
 
         if (metadata.has(RequestMetadata.ClientsCount) || metadata.has(RequestMetadata.RequestCount))
             await this.performanceMeasurementRequest(selectedRequest);
-        else if (metadata.get(RequestMetadata.SignatureGenCertificate) && metadata.get(RequestMetadata.SignatureGenCertificateKey)) {
-            const contentDigestHash = metadata.get(RequestMetadata.SignatureGenContentDigestHash);
-            await this.sendRequest(selectedRequest, document, (chttpModule, _requestBehavior, requestParameters) => {
-                const signingCertificate = new chttpModule.CertificatePaths();
-                signingCertificate.clientCertificatePath = metadata.get(RequestMetadata.SignatureGenCertificate);
-                signingCertificate.clientCertificateKeyPath = metadata.get(RequestMetadata.SignatureGenCertificateKey);
-                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate, contentDigestHash);
-            });
-        } else if (metadata.get(RequestMetadata.SignatureCertificate))
+        else if (metadata.get(RequestMetadata.SignatureCertificate))
             await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => {
                 const signingCertificate = new chttpModule.CertificatePaths();
                 signingCertificate.clientCertificatePath = metadata.get(RequestMetadata.SignatureCertificate);

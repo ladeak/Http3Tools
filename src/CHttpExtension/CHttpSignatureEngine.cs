@@ -26,6 +26,7 @@ internal static class CHttpSignatureEngine
 
         var sampleSignatureResult = await generator.CreateSampleSignatureFromInputAsync(request, certificate, ParseContentDigestHash(contentDigestHashName));
         StringBuilder sb = new();
+        sb.AppendLine($"Status: Done");
         sb.AppendLine($"signature:{sampleSignatureResult.Signature}");
         sb.AppendLine($"content-digest:{sampleSignatureResult.ContentDigest}");
         sb.AppendLine();

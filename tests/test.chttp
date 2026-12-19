@@ -59,9 +59,9 @@ GET https://{{baseUrl}}/ HTTP/2
 ###
 # @name signatureGeneration
 # HTTP Message signature generation
-# @signature-gen-certificate D:\repos\CHttpTools\tests\CHttpExtension.Tests\signature-ecdsa256.pfx
-# @signature-gen-certificate-key testPassword
-# @content-digest-hash sha-512
+# @signature-gen-certificate .\folder\ecdsa256.pfx
+# @signature-gen-certificate-key <required password>
+# @content-digest-hash sha256
 POST https://{{baseUrl}}/ HTTP/2
 Signature-Input:sig=("content-digest" "@path" );keyid="test-key";alg="ecdsa-p256-sha256"
 Content-Digest: {{cd}}

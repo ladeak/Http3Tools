@@ -44,15 +44,18 @@ exports.deactivate = deactivate;
 const vscode = __importStar(__webpack_require__(1));
 const vscode_1 = __webpack_require__(1);
 const requestController_1 = __webpack_require__(2);
-const diffController_1 = __webpack_require__(31);
-const httpCodeLensProvider_1 = __webpack_require__(34);
-const requestVariableHoverProvider_1 = __webpack_require__(35);
+const sampleSignatureController_1 = __webpack_require__(31);
+const diffController_1 = __webpack_require__(32);
+const httpCodeLensProvider_1 = __webpack_require__(35);
+const requestVariableHoverProvider_1 = __webpack_require__(36);
 const os = __importStar(__webpack_require__(6));
 function activate(context) {
     const log = vscode.window.createOutputChannel('CHttp Output');
     const requestController = new requestController_1.RequestController(context, log);
+    const sampleSignatureController = new sampleSignatureController_1.SampleSignatureController();
     const diffController = new diffController_1.DiffController(context);
     let sendRequest = vscode.commands.registerCommand('LaDeak-CHttp.sendRequest', ((document, range) => requestController.run(range)));
+    let sampleSignature = vscode.commands.registerCommand('LaDeak-CHttp.sampleSignature', ((document, range) => sampleSignatureController.run(range)));
     let cancelRequest = vscode.commands.registerCommand('LaDeak-CHttp.cancelRequest', ((document, range) => {
         const cHttpModule = __webpack_require__(29)(`./chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
         cHttpModule.CHttpExt.cancel();
@@ -64,6 +67,7 @@ function activate(context) {
     context.subscriptions.push(vscode_1.languages.registerCodeLensProvider(documentSelector, new httpCodeLensProvider_1.HttpCodeLensProvider()));
     context.subscriptions.push(vscode_1.languages.registerHoverProvider(documentSelector, new requestVariableHoverProvider_1.RequestVariableHoverProvider()));
     context.subscriptions.push(sendRequest);
+    context.subscriptions.push(sampleSignature);
     context.subscriptions.push(cancelRequest);
     context.subscriptions.push(diff);
     context.subscriptions.push(log);
@@ -158,15 +162,6 @@ class RequestController {
         }
         if (metadata.has(requestMetadata_1.RequestMetadata.ClientsCount) || metadata.has(requestMetadata_1.RequestMetadata.RequestCount))
             await this.performanceMeasurementRequest(selectedRequest);
-        else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate) && metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey)) {
-            const contentDigestHash = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenContentDigestHash);
-            await this.sendRequest(selectedRequest, document, (chttpModule, _requestBehavior, requestParameters) => {
-                const signingCertificate = new chttpModule.CertificatePaths();
-                signingCertificate.clientCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate);
-                signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey);
-                return chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate, contentDigestHash);
-            });
-        }
         else if (metadata.get(requestMetadata_1.RequestMetadata.SignatureCertificate))
             await this.sendRequest(selectedRequest, document, (chttpModule, requestBehavior, requestParameters) => {
                 const signingCertificate = new chttpModule.CertificatePaths();
@@ -4856,7 +4851,7 @@ webpackContext.id = 29;
 /* module decorator */ module = __webpack_require__.nmd(module);
 
 try {
-  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "4639717753a69a8899cd3b5aeed9204b.node"));
+  process.dlopen(module, (__webpack_require__(18).join)(__dirname, __webpack_require__.p, "bed8d743910268dae910758bcd863217.node"));
 } catch (error) {
   throw new Error('node-loader:\n' + error);
 }
@@ -4902,14 +4897,125 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SampleSignatureController = void 0;
+const vscode_1 = __webpack_require__(1);
+const requestMetadata_1 = __webpack_require__(3);
+const requestStatusBarEntry_1 = __webpack_require__(4);
+const selector_1 = __webpack_require__(5);
+const workspaceUtility_1 = __webpack_require__(26);
+const httpRequestParser_1 = __webpack_require__(28);
+const requestVariableCache_1 = __webpack_require__(12);
+const httpResponseTextDocumentView_1 = __webpack_require__(27);
+const os = __importStar(__webpack_require__(6));
+class SampleSignatureController {
+    constructor() {
+        this.requestStatusEntry = new requestStatusBarEntry_1.RequestStatusEntry();
+        this.textDocumentView = new httpResponseTextDocumentView_1.HttpResponseTextDocumentView();
+    }
+    async run(range) {
+        this.requestStatusEntry.updateStatus("Working...");
+        const editor = vscode_1.window.activeTextEditor;
+        const document = (0, workspaceUtility_1.getCurrentTextDocument)();
+        if (!editor || !document) {
+            return;
+        }
+        const selectedRequest = await selector_1.Selector.getRequest(editor, range);
+        if (!selectedRequest) {
+            return;
+        }
+        const { metadatas: metadata } = selectedRequest;
+        if (metadata.has(requestMetadata_1.RequestMetadata.Note)) {
+            const userConfirmed = await vscode_1.window.showWarningMessage('Are you sure you want to send this request?', 'Yes', 'No');
+            if (userConfirmed !== 'Yes') {
+                return;
+            }
+        }
+        try {
+            const parser = new httpRequestParser_1.HttpRequestParser(selectedRequest.text);
+            const httpRequest = await parser.parseHttpRequest(metadata.get(requestMetadata_1.RequestMetadata.Name));
+            const chttpModule = __webpack_require__(29)(`./chttp-${os.platform()}-${os.arch()}/CHttpExtension.node`);
+            const requestParameters = this.createRequestParameters(chttpModule, httpRequest);
+            const signingCertificate = new chttpModule.CertificatePaths();
+            signingCertificate.clientCertificatePath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate);
+            signingCertificate.clientCertificateKeyPath = metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey);
+            const response = await chttpModule.CHttpExt.signRequestAsync(requestParameters, signingCertificate, metadata.get(requestMetadata_1.RequestMetadata.SignatureGenContentDigestHash));
+            if (metadata.has(requestMetadata_1.RequestMetadata.Name)) {
+                requestVariableCache_1.RequestVariableCache.add(document, metadata.get(requestMetadata_1.RequestMetadata.Name), response);
+            }
+            this.textDocumentView.render(response);
+            this.requestStatusEntry.updateStatus("Completed");
+        }
+        catch (reason) {
+            this.requestStatusEntry.updateStatus("Error");
+            if ("message" in reason) {
+                vscode_1.window.showErrorMessage(reason.message);
+            }
+            else {
+                vscode_1.window.showErrorMessage("Command failed");
+            }
+        }
+    }
+    createRequestParameters(chttpModule, httpRequest) {
+        const requestParameters = new chttpModule.HttpRequestParameters();
+        requestParameters.method = httpRequest.method;
+        requestParameters.uri = httpRequest.uri;
+        requestParameters.version = httpRequest.version;
+        requestParameters.headers = httpRequest.headers;
+        requestParameters.body = httpRequest.content;
+        return requestParameters;
+    }
+}
+exports.SampleSignatureController = SampleSignatureController;
+
+
+/***/ }),
+/* 32 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DiffController = void 0;
 const vscode_1 = __webpack_require__(1);
 const requestMetadata_1 = __webpack_require__(3);
 const requestStatusBarEntry_1 = __webpack_require__(4);
 const selector_1 = __webpack_require__(5);
 const workspaceUtility_1 = __webpack_require__(26);
-const responseWebView_1 = __webpack_require__(32);
-const diffRequestParser_1 = __webpack_require__(33);
+const responseWebView_1 = __webpack_require__(33);
+const diffRequestParser_1 = __webpack_require__(34);
 const os = __importStar(__webpack_require__(6));
 class DiffController {
     constructor(context) {
@@ -4966,7 +5072,7 @@ exports.DiffController = DiffController;
 
 
 /***/ }),
-/* 32 */
+/* 33 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
@@ -5007,7 +5113,7 @@ exports.ResponseWebView = ResponseWebView;
 
 
 /***/ }),
-/* 33 */
+/* 34 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
@@ -5036,7 +5142,7 @@ exports.DiffRequestParser = DiffRequestParser;
 
 
 /***/ }),
-/* 34 */
+/* 35 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
@@ -5078,39 +5184,62 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.HttpCodeLensProvider = void 0;
 const vscode_1 = __webpack_require__(1);
 const Constants = __importStar(__webpack_require__(7));
+const requestMetadata_1 = __webpack_require__(3);
 const selector_1 = __webpack_require__(5);
 class HttpCodeLensProvider {
-    provideCodeLenses(document, token) {
+    async provideCodeLenses(document, token) {
         const blocks = [];
         const lines = document.getText().split(Constants.LineSplitterRegex);
         const requestRanges = selector_1.Selector.getRequestRanges(lines);
         for (const [blockStart, blockEnd] of requestRanges) {
             const range = new vscode_1.Range(blockStart, 0, blockEnd, 0);
-            let cmd;
             if (!lines[blockStart].startsWith("DIFF")) {
-                cmd = {
+                const sendCommand = {
                     arguments: [document, range],
                     title: 'Send Request',
                     command: 'LaDeak-CHttp.sendRequest'
                 };
+                blocks.push(new vscode_1.CodeLens(range, sendCommand));
+                let metadataStart = blockStart;
+                while (metadataStart > 0) {
+                    const previousLine = lines[metadataStart - 1];
+                    if (selector_1.Selector.isCommentLine(previousLine)
+                        || selector_1.Selector.isEmptyLine(previousLine)
+                        || selector_1.Selector.isFileVariableDefinitionLine(previousLine)) {
+                        metadataStart--;
+                    }
+                    else {
+                        break;
+                    }
+                }
+                const metadata = await selector_1.Selector.parseReqMetadatas(lines.slice(metadataStart, blockStart));
+                if (metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificate)
+                    && metadata.get(requestMetadata_1.RequestMetadata.SignatureGenCertificateKey)) {
+                    const sampleSignatureCommand = {
+                        arguments: [document, range],
+                        title: 'Sample Signature',
+                        command: 'LaDeak-CHttp.sampleSignature'
+                    };
+                    blocks.push(new vscode_1.CodeLens(range, sampleSignatureCommand));
+                }
             }
             else {
-                cmd = {
+                const cmd = {
                     arguments: [document, range],
                     title: 'Diff',
                     command: 'LaDeak-CHttp.diff'
                 };
+                blocks.push(new vscode_1.CodeLens(range, cmd));
             }
-            blocks.push(new vscode_1.CodeLens(range, cmd));
         }
-        return Promise.resolve(blocks);
+        return blocks;
     }
 }
 exports.HttpCodeLensProvider = HttpCodeLensProvider;
 
 
 /***/ }),
-/* 35 */
+/* 36 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
