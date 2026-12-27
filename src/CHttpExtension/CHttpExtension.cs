@@ -1,5 +1,5 @@
-﻿using System.Runtime.Versioning;
-using System.Security.Cryptography;
+﻿using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Microsoft.JavaScript.NodeApi;
 
 namespace CHttpExtension;
@@ -14,6 +14,15 @@ public static class CHttpExt
     {
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", msquicPath);
         Environment.SetEnvironmentVariable("SSL_CERT_DIR", "/etc/ssl/certs");
+        PreloadOpenSsl();
+    }
+
+    [DllImport("libc")] private static extern nint dlopen(string file, int flags);
+    private static void PreloadOpenSsl()
+    {
+        const int RtldNow = 0x2, RtldDeepbind = 0x8;
+        if (OperatingSystem.IsLinux())
+            dlopen("libssl.so.3", RtldNow | RtldDeepbind); // Using the system OpenSSL library to avoid conflicts with the one bundled with NodeJS.
     }
 
     [SupportedOSPlatform("windows")]
