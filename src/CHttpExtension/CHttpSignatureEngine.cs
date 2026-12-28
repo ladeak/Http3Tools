@@ -14,12 +14,15 @@ internal static class CHttpSignatureEngine
     internal static async Task<string> SignRequestAsync(ParsedHttpRequestParameters requestParameters, CertificatePaths certificatePaths, string? contentDigestHashName)
     {
         var generator = new SampleSignatureGenerator();
-        var request = new HttpRequestMessage(new HttpMethod(requestParameters.Method), new Uri(requestParameters.Uri, UriKind.Absolute));
+        var requestDetails = new HttpRequestDetails(
+            new HttpMethod(requestParameters.Method),
+            new Uri(requestParameters.Uri, UriKind.Absolute),
+            requestParameters.Version,
+            (requestParameters.Headers ?? []).Select(x => new KeyValueDescriptor(x)).ToList());
         if (!string.IsNullOrWhiteSpace(requestParameters.Body))
-            request.Content = new StringContent(requestParameters.Body);
+            requestDetails = requestDetails with { Content = new StringContent(requestParameters.Body) };
 
-        foreach (var header in (requestParameters.Headers ?? []).Select(x => new KeyValueDescriptor(x)))
-            request.Headers.Add(header.GetKey(), header.GetValue());
+        var request = HttpMessageSender.PrepareRequestAsync(requestDetails);
 
         var certificate = CHttpEngine.LoadCertificate(certificatePaths);
         ArgumentNullException.ThrowIfNull(certificate);

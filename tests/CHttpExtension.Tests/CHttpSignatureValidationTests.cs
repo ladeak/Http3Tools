@@ -12,10 +12,12 @@ namespace CHttpExtension.Tests;
 
 public class CHttpSignatureValidationTests
 {
+    private const int Port = 5201;
+
     [Fact]
     public async Task ECDsaTest()
     {
-        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
             services =>
             {
                 services.AddSignatureGenerator(options =>
@@ -43,7 +45,7 @@ public class CHttpSignatureValidationTests
     [Fact]
     public async Task Advanced_ECDsaTest()
     {
-        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
             services =>
             {
                 services.AddSignatureGenerator(x =>
@@ -72,7 +74,7 @@ public class CHttpSignatureValidationTests
     [Fact]
     public async Task RsaTest()
     {
-        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: 5201, configureServices:
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
             services =>
             {
                 services.AddSignatureGenerator(options =>
@@ -166,5 +168,56 @@ public class CHttpSignatureValidationTests
         Assert.Contains("signature:s0=:", result);
         Assert.Contains($"content-digest:{Environment.NewLine}", result);
         Assert.Contains("SignatureBase", result);
+    }
+
+    [Theory]
+    [InlineData("Content-Type")]
+    [InlineData("content-type")]
+    public async Task TestSignatureGeneration_ContentTypeHeader(string headerName)
+    {
+        List<string> headers = [
+            $"{headerName}: application/json",
+            "signature-input:s0=(\"content-type\" \"content-digest\" \"@method\");keyid=\"ecdsa256.pfx\";alg=\"ecdsa-p256-sha256\"",
+            ];
+        var result = await CHttpSignatureEngine.SignRequestAsync(new ParsedHttpRequestParameters("POST", "https://localhost:5201/", HttpVersion.Version20, headers, "{}"),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" }, "sha256");
+
+        Assert.StartsWith("Status: Done", result);
+        Assert.Contains("signature:s0=:", result);
+        Assert.Contains($"content-digest:sha-256=:{Convert.ToBase64String(SHA256.HashData("{}"u8))}:", result);
+    }
+
+    [Fact]
+    public async Task ResponseWithContentTypeTest()
+    {
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
+            services =>
+            {
+                services.AddSignatureGenerator(options =>
+                {
+                    options.Algorithm = "ecdsa-p256-sha256";
+                    options.ContentDigestHashAlgorithm = HashAlgorithmName.SHA256;
+                    options.Components.Add("content-digest");
+                    options.Components.Add("content-type");
+                    options.KeyId = "ecdsa256.pfx";
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                });
+            }, configureApp: app =>
+            {
+                app.UseSignatureGeneration();
+                app.MapGet("/", async context =>
+                {
+                    context.Response.ContentType = "application/json";
+                    await context.Response.WriteAsync("{}");
+                });
+            });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
+            new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
+            new() { ClientCertificatePath = "signature-ecdsa256.pfx", ClientCertificateKeyPath = "testPassword" });
+
+        Assert.Contains("Content-Type:application/json", result);
+        Assert.Contains("Signature: VALID", result);
     }
 }

@@ -79,7 +79,7 @@ internal sealed class SignatureValidatingWriter : IWriter
         foreach (var header in _initialResponse.Headers)
             proxyResponse.Headers.Add(header.Key, header.Value);
         foreach (var header in _initialResponse.ContentHeaders)
-            proxyResponse.Headers.Add(header.Key, header.Value);
+            proxyResponse.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
         if (trailers != null)
             foreach (var header in trailers)
                 proxyResponse.TrailingHeaders.Add(header.Key, header.Value);
