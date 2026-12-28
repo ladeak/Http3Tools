@@ -146,7 +146,7 @@ public class Http3ConnectionTests
     [InlineData(1 * 31 + 33)]
     [InlineData(2 * 31 + 33)]
     [InlineData(0x0f0700)]
-    public async Task UnknownFrameType_OnControlStream_ISgnored(int frameType)
+    public async Task UnknownFrameType_OnControlStream_IsIgnored(int frameType)
     {
         await using var fixture = await QuicConnectionFixture.SetupConnectionAsync(Port, TestContext.Current.CancellationToken);
         Http3Connection sut = CreateHttp3Connection(fixture.ServerConnection);
