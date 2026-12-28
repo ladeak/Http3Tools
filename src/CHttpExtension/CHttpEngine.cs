@@ -102,6 +102,9 @@ internal static class CHttpEngine
         if (string.IsNullOrWhiteSpace(certificatePaths.ClientCertificatePath))
             return null;
 
+        if (!File.Exists(certificatePaths.ClientCertificatePath))
+            throw new FileNotFoundException($"Certificate file '{certificatePaths.ClientCertificatePath}' does not exist.", certificatePaths.ClientCertificatePath);
+
         if (Path.GetExtension(certificatePaths.ClientCertificatePath) == ".pfx")
             return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath, X509KeyStorageFlags.EphemeralKeySet);
 
