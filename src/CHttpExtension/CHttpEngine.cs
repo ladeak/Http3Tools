@@ -106,8 +106,10 @@ internal static class CHttpEngine
             throw new FileNotFoundException($"Certificate file '{certificatePaths.ClientCertificatePath}' does not exist.", certificatePaths.ClientCertificatePath);
 
         if (Path.GetExtension(certificatePaths.ClientCertificatePath) == ".pfx")
-            return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath, X509KeyStorageFlags.EphemeralKeySet);
+            return X509CertificateLoader.LoadPkcs12FromFile(certificatePaths.ClientCertificatePath, certificatePaths.ClientCertificateKeyPath, X509KeyStorageFlags.EphemeralKeySet);
 
+        if (string.IsNullOrWhiteSpace(certificatePaths.ClientCertificateKeyPath))
+            return X509CertificateLoader.LoadCertificateFromFile(certificatePaths.ClientCertificatePath);
         var clientCertificate = X509Certificate2.CreateFromPemFile(certificatePaths.ClientCertificatePath!, certificatePaths.ClientCertificateKeyPath);
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {

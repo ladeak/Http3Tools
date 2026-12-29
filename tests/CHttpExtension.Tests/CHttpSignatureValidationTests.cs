@@ -43,6 +43,34 @@ public class CHttpSignatureValidationTests
     }
 
     [Fact]
+    public async Task Pem_ECDsaTest()
+    {
+        using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
+            services =>
+            {
+                services.AddSignatureGenerator(options =>
+                {
+                    options.Algorithm = "ecdsa-p256-sha256";
+                    options.ContentDigestHashAlgorithm = HashAlgorithmName.SHA256;
+                    options.Components.Add("content-digest");
+                    options.KeyId = "ecdsa256.pfx";
+                    options.SigningCertificate = X509CertificateLoader.LoadPkcs12FromFile("signature-ecdsa256.pfx", "testPassword", X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                });
+            }, configureApp: app =>
+            {
+                app.UseSignatureGeneration();
+                app.MapGet("/", async context => await context.Response.WriteAsync("test"));
+            });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var result = await CHttpSignatureEngine.ValidateResponseAsync(new ParsedHttpRequestBehavior(false, false, false, new(), System.Security.Authentication.SslProtocols.Tls13, 10000),
+            new ParsedHttpRequestParameters("GET", "https://localhost:5201/", HttpVersion.Version20, [], string.Empty),
+            new() { ClientCertificatePath = "signature-ecdsa256.pem" });
+
+        Assert.Contains("Signature: VALID", result);
+    }
+
+    [Fact]
     public async Task Advanced_ECDsaTest()
     {
         using var host = HttpServer.CreateHostBuilder(null, HttpProtocols.Http2, port: Port, configureServices:
