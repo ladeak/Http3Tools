@@ -78,14 +78,14 @@ Use attributes to change the HTTP request behavior. At the time of writing the f
 - no-redirect
 - name
 - kerberos-auth
-- client-certificate-path
-- client-certificate-key
-- signature-gen-certificate
-- signature-gen-certificate-key
+- client-certificate-path (mTLS)
+- client-certificate-key (mTLS)
+- signature-gen-certificate (signature generation; file path)
+- signature-gen-certificate-key (signature generation; password or file path)
 - content-digest-hash (optional: sha-256 or sha-512)
-- signature-certificate
-- signature-certificate-key (optional) - can password or file path
-- tls
+- signature-certificate (signature validation)
+- signature-certificate-key (signature validation; optional: password or file path)
+- tls (TLS version e.g Tls12 or Tls13)
 - shared-sockethandler
 
 Using named requests:
