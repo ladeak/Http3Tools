@@ -24,10 +24,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="signature-ecdsa256.pem">
+    <None Update="signature-ecdsa384.pem">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="signature-ecdsa256.pfx">
+    <None Update="signature-ecdsa384.pfx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="signature-mldsa87.pfx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="signature-rsa512.pfx">
